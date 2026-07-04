@@ -1,32 +1,60 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
+# ===== 敏感凭证(防信息泄露)=====
+# Redis 真实密码(测试环境)
+/wx-agent/测试环境redis.yaml
+/wx-agent/config/redis.yaml
+# LLM api_key
+/wx-agent/config/llm_config.yaml
+# 通用:本地环境变量、密钥文件
+**/.env
+**/.env.*
+**/secrets.*.yaml
+**/credentials*.yaml
+
+# ===== 数据库 & 缓存 dump(含业务数据)=====
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.rdb
+
+# ===== 日志 =====
+**/logs/
+*.log
+**/*.log
+
+# ===== Python =====
+**/.venv/
+**/venv/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+**/.pytest_cache/
+
+# ===== Node / 前端 =====
+**/node_modules/
+**/dist/
+**/tsconfig.tsbuildinfo
+**/vite.config.ts.timestamp-*
+
+# ===== 系统 / 编辑器 =====
+.DS_Store
+**/.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== Go 构建产物(保留原模板项)=====
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
-
-# Test binary, built with `go test -c`
 *.test
-
-# Code coverage profiles and other test artifacts
 *.out
 coverage.*
 *.coverprofile
 profile.cov
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
 go.work
 go.work.sum
-
-# env file
-.env
-
-# Editor/IDE
-# .idea/
-# .vscode/
