@@ -1,0 +1,14 @@
+[project]
+name = "loop-agent-skill-manager"
+version = "0.1.0"
+description = "LoopAgent Skill 管理服务（兼容层：SKILL.md 作为 Tool 暴露）"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn[standard]", "httpx", "een"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]

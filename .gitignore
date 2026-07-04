@@ -1,9 +1,9 @@
 # ===== 敏感凭证(防信息泄露)=====
 # Redis 真实密码(测试环境)
-/wx-agent/测试环境redis.yaml
-/wx-agent/config/redis.yaml
+/loop-agent/测试环境redis.yaml
+/loop-agent/config/redis.yaml
 # LLM api_key
-/wx-agent/config/llm_config.yaml
+/loop-agent/config/llm_config.yaml
 # 通用:本地环境变量、密钥文件
 **/.env
 **/.env.*

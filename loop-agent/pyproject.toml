@@ -1,0 +1,34 @@
+[project]
+name = "loop-agent-workspace"
+version = "0.1.0"
+description = "LoopAgent — 分布式 AI Agent 平台（HTTP 回调驱动 Agent Loop）"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "sqlalchemy[asyncio]>=2.0",
+    "aiosqlite>=0.20",
+    "redis[hiredis]>=5.0",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "pyyaml>=6.0",
+]
+
+[tool.uv.workspace]
+members = [
+    "een",
+    "loop-agent-account-manager",
+    "loop-agent-session-manager",
+    "loop-agent-core-tool-server",
+    "loop-agent-misc-tool-server",
+    "loop-agent-integration-backend",
+    "loop-agent-worker",
+    "loop-agent-skill-manager",
+]
+
+[tool.uv.sources]
+een = { workspace = true }
+
+[tool.setuptools.packages.find]
+where = ["."]
