@@ -25,9 +25,13 @@ class OpenAIProvider(LLMProvider):
 
     async def stream(self, req: LLMRequest) -> AsyncIterator[StreamEvent]:
         url = f"{self.base_url}/chat/completions"
+        # 把 system prompt（base + soul.md + blocks）作为第一条 system 消息注入
+        messages = list(req.messages)
+        if req.system:
+            messages.insert(0, {"role": "system", "content": req.system})
         payload: dict = {
             "model": req.model,
-            "messages": req.messages,
+            "messages": messages,
             "stream": True,
             "stream_options": {"include_usage": True},
             "temperature": req.temperature,
