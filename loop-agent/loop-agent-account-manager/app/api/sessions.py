@@ -112,6 +112,7 @@ async def get_session(key: str) -> dict:
         "model_config": (
             json.loads(s.model_config_json) if s.model_config_json else None
         ),
+        "soul_md": s.soul_md or "",
         "cutoff_seq": s.cutoff_seq,
         "env_vars": env_vars,
         "tools": tools,
@@ -169,6 +170,9 @@ async def fork_session(key: str) -> dict:
         prompts = await crud.list_system_prompts(db, key)
         for p in prompts:
             await crud.add_system_prompt(db, new_key, p.content, p.priority)
+        # 复制 soul.md
+        if s.soul_md:
+            await crud.update_soul(db, new_key, s.soul_md)
     return {"key": new_key, "forked_from": key}
 
 
@@ -209,3 +213,28 @@ async def list_system_prompts(key: str) -> dict:
             for b in blocks
         ]
     }
+
+
+class UpdateSoulReq(BaseModel):
+    soul_md: str | None = None
+
+
+@router.get("/sessions/{key}/soul")
+async def get_soul(key: str) -> dict:
+    """获取 session 的 soul.md 内容（角色/语气/人设）。"""
+    async with db_session() as db:
+        s = await crud.get_session(db, key)
+        if s is None:
+            raise HTTPException(status_code=404, detail="session 不存在")
+    return {"soul_md": s.soul_md or ""}
+
+
+@router.put("/sessions/{key}/soul")
+async def update_soul(key: str, body: UpdateSoulReq) -> dict:
+    """更新 session 的 soul.md 内容（角色/语气/人设）。"""
+    async with db_session() as db:
+        s = await crud.get_session(db, key)
+        if s is None:
+            raise HTTPException(status_code=404, detail="session 不存在")
+        await crud.update_soul(db, key, body.soul_md)
+    return {"ok": True}

@@ -38,6 +38,8 @@ class ToolResultReq(BaseModel):
     session_key: str | None = None
     content: str
     is_error: bool = False
+    # 图片附件（复用 ImageContent 结构）
+    attachments: list[ImageContent] | None = None
 
 
 class NotifyReq(BaseModel):
@@ -73,12 +75,16 @@ async def tool_result(key: str, body: ToolResultReq) -> dict:
         s = await crud.get_session(db, key)
         if s is None:
             raise HTTPException(status_code=404, detail="session 不存在")
+    attachments = (
+        [img.model_dump() for img in body.attachments] if body.attachments else None
+    )
     await _handle_tool_result(
         session_key=key,
         call_id=body.call_id,
         run_id=body.run_id,
         content=body.content,
         is_error=body.is_error,
+        attachments=attachments,
     )
     return {"ok": True}
 

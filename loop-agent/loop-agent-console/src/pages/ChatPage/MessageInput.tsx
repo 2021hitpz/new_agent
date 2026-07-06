@@ -1,10 +1,13 @@
 // MessageInput —— 底部输入框
 // 支持图片粘贴 / 拖拽 / 上传按钮（base64 data URI 直传）
+// 支持选择 Skill 指定执行
 
-import { useRef, useState } from 'react';
-import { Input, Button, Space } from 'antd';
-import { SendOutlined, PaperClipOutlined, CloseOutlined } from '@ant-design/icons';
+import { useRef, useState, useEffect } from 'react';
+import { Input, Button, Space, Select } from 'antd';
+import { SendOutlined, PaperClipOutlined, CloseOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import type { ImageAttachment } from '../../types/session';
+import { SkillAPI } from '../../api/skill-manager';
+import type { SkillSummary } from '../../api/skill-manager';
 
 interface MessageInputProps {
   onSend: (content: string, images: ImageAttachment[]) => void;
@@ -31,7 +34,16 @@ function fileToAttachment(file: File): Promise<ImageAttachment> {
 export default function MessageInput({ onSend, disabled, placeholder }: MessageInputProps) {
   const [value, setValue] = useState('');
   const [images, setImages] = useState<ImageAttachment[]>([]);
+  const [skills, setSkills] = useState<SkillSummary[]>([]);
+  const [selectedSkill, setSelectedSkill] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 加载 skill 列表
+  useEffect(() => {
+    SkillAPI.list()
+      .then(setSkills)
+      .catch(() => {});
+  }, []);
 
   const addFiles = async (files: File[]) => {
     const imageFiles = files.filter((f) => f.type.startsWith('image/'));
@@ -48,9 +60,15 @@ export default function MessageInput({ onSend, disabled, placeholder }: MessageI
     const trimmed = value.trim();
     if (disabled) return;
     if (!trimmed && images.length === 0) return;
-    onSend(trimmed, images);
+    // 如果选了 skill，在消息前加上指令让 LLM 调用 skill 工具
+    let content = trimmed;
+    if (selectedSkill) {
+      content = `请先调用 skill 工具，传入 skill_name="${selectedSkill}"，然后严格按照该 skill 的 SOP 处理以下请求：\n\n${trimmed}`;
+    }
+    onSend(content, images);
     setValue('');
     setImages([]);
+    setSelectedSkill(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -111,6 +129,38 @@ export default function MessageInput({ onSend, disabled, placeholder }: MessageI
         borderTop: '1px solid #f0f0f0',
       }}
     >
+      {/* Skill 选择栏 */}
+      {skills.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <Select
+            size="small"
+            allowClear
+            placeholder={
+              <span>
+                <ThunderboltOutlined style={{ marginRight: 4 }} />
+                选择 Skill（可选）
+              </span>
+            }
+            value={selectedSkill ?? undefined}
+            onChange={(v) => setSelectedSkill(v ?? null)}
+            disabled={disabled}
+            style={{ minWidth: 200 }}
+            options={skills.map((s) => ({
+              value: s.name,
+              label: (
+                <span>
+                  <span style={{ fontWeight: 500 }}>{s.name}</span>
+                  <span style={{ marginLeft: 8, fontSize: 12, color: '#999' }}>
+                    {s.description}
+                  </span>
+                </span>
+              ),
+            }))}
+            optionFilterProp="value"
+          />
+        </div>
+      )}
+
       {images.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           {images.map((img, i) => (

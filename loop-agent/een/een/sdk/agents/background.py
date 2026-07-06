@@ -37,6 +37,7 @@ async def _post_tool_result(
     run_id: str,
     content: str,
     is_error: bool = False,
+    attachments: list[dict] | None = None,
 ) -> None:
     """回调 session-manager 的 /tool-result 端点。"""
     sm_url = state.session_manager_url.rstrip("/")
@@ -48,6 +49,8 @@ async def _post_tool_result(
         "content": content,
         "is_error": is_error,
     }
+    if attachments:
+        payload["attachments"] = attachments
     try:
         resp = await _http().post(url, json=payload, timeout=30.0)
         if resp.status_code >= 400:
@@ -100,6 +103,7 @@ def spawn_normal_task(
                 ctx.run_id,
                 result.content,
                 result.is_error,
+                result.attachments,
             )
         except Exception as e:
             logger.exception("normal task 执行失败 tool=%s: %s", tool_name, e)

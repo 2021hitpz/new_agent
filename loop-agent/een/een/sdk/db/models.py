@@ -72,6 +72,7 @@ class SessionRow(Base):
     # idle / running / waiting
     worker_url: Mapped[str | None] = mapped_column(String(256), nullable=True)
     model_config_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    soul_md: Mapped[str | None] = mapped_column(Text, nullable=True)
     cutoff_seq: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, nullable=False)

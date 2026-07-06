@@ -22,6 +22,10 @@ class ToolResult(BaseModel):
     content: str  # LLM 看到的字符串
     is_error: bool = False
     extra: dict[str, Any] | None = None
+    # 图片附件，结构与前端 ImageAttachment 对齐：
+    # {type:"image", data:"data:image/png;base64,...", mime_type}
+    # 会随 tool-result 回传落库到 tool 消息的 attachments_json
+    attachments: list[dict[str, Any]] | None = None
 
 
 class ToolEntry(BaseModel):

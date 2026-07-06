@@ -152,6 +152,18 @@ async def update_session_config(
     await db.flush()
 
 
+async def update_soul(
+    db: AsyncSession, session_key: str, soul_md: str | None
+) -> None:
+    """更新 session 的 soul.md 内容（角色/语气/人设）。"""
+    await db.execute(
+        update(SessionRow)
+        .where(SessionRow.key == session_key)
+        .values(soul_md=soul_md, updated_at=datetime.now())
+    )
+    await db.flush()
+
+
 async def set_session_env(
     db: AsyncSession, session_key: str, name: str, value: str
 ) -> SessionEnvVarRow:

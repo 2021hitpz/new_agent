@@ -9,6 +9,7 @@ import { useSessionEvents } from '../../hooks/useSessionEvents';
 import SessionList from './SessionList';
 import MessageStream from './MessageStream';
 import MessageInput from './MessageInput';
+import StatsPanel from './StatsPanel';
 
 export default function ChatPage() {
   const { sessionKey: routeSessionKey } = useParams<{ sessionKey: string }>();
@@ -27,6 +28,9 @@ export default function ChatPage() {
     lastUsage,
     lastError,
     pendingCount,
+    currentRound,
+    cumulative,
+    roundsHistory,
     sendMessage,
     loadMessages,
     setSession,
@@ -69,6 +73,8 @@ export default function ChatPage() {
                 lastUsage={lastUsage}
                 pendingCount={pendingCount}
                 lastError={lastError}
+                currentRound={currentRound}
+                cumulative={cumulative}
               />
             </div>
             <MessageInput
@@ -76,6 +82,13 @@ export default function ChatPage() {
               disabled={inputDisabled}
             />
           </div>
+        </Splitter.Panel>
+        <Splitter.Panel defaultSize={280} min={200} max={400}>
+          <StatsPanel
+            currentRound={currentRound}
+            cumulative={cumulative}
+            roundsHistory={roundsHistory}
+          />
         </Splitter.Panel>
       </Splitter>
     </div>

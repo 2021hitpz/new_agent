@@ -20,6 +20,10 @@ class FsReadReq(BaseModel):
     limit: int = 2000
 
 
+class FsReadBinaryReq(BaseModel):
+    path: str
+
+
 class FsWriteReq(BaseModel):
     path: str
     content: str
@@ -60,6 +64,11 @@ async def fs_stat(path: str = "") -> dict:
 @router.post("/fs/read")
 async def fs_read(body: FsReadReq) -> dict:
     return await fs.fs_read(body.path, body.offset, body.limit)
+
+
+@router.post("/fs/read-binary")
+async def fs_read_binary(body: FsReadBinaryReq) -> dict:
+    return await fs.fs_read_binary(body.path)
 
 
 @router.post("/fs/write")

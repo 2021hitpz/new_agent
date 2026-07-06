@@ -6,6 +6,59 @@ import { SessionSMAPI } from '../api/session-manager';
 import type { Message, ToolCall, ImageAttachment } from '../types/session';
 import type { TokenUsage, SessionStatus, SseState } from '../types/common';
 
+// ==================== 统计类型 ====================
+
+export interface CurrentRoundStats {
+  runId: string | null;
+  startedAt: number | null;       // 后端毫秒时间戳
+  durationMs: number | null;      // round_done 后填充
+  estimatedTokens: number;        // 流式估算（字符数/4）
+  completionTokens: number | null;// round_done 真实值
+  promptTokens: number | null;
+  currentSpeed: number;           // 实时 tokens/s
+  finalSpeed: number | null;      // round_done 后平均速度
+  toolsCount: number;
+}
+
+export interface CumulativeStats {
+  totalRounds: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalDurationMs: number;
+  totalToolCalls: number;
+}
+
+export interface RoundRecord {
+  index: number;
+  completionTokens: number | null;
+  estimatedTokens: number;
+  durationMs: number | null;
+  speed: number | null;
+  toolsCount: number;
+}
+
+const initialCurrentRound: CurrentRoundStats = {
+  runId: null,
+  startedAt: null,
+  durationMs: null,
+  estimatedTokens: 0,
+  completionTokens: null,
+  promptTokens: null,
+  currentSpeed: 0,
+  finalSpeed: null,
+  toolsCount: 0,
+};
+
+const initialCumulative: CumulativeStats = {
+  totalRounds: 0,
+  totalPromptTokens: 0,
+  totalCompletionTokens: 0,
+  totalTokens: 0,
+  totalDurationMs: 0,
+  totalToolCalls: 0,
+};
+
 interface ChatState {
   // 当前 session
   sessionKey: string | null;
@@ -27,6 +80,11 @@ interface ChatState {
   lastUsage: TokenUsage | null;
   lastError: string | null;
 
+  // 统计指标
+  currentRound: CurrentRoundStats;
+  cumulative: CumulativeStats;
+  roundsHistory: RoundRecord[];
+
   // pending 队列
   pendingCount: number;
 
@@ -36,7 +94,7 @@ interface ChatState {
   // ==================== SSE 事件处理器 ====================
 
   handleHello: (sessionKey: string) => void;
-  handleRoundStart: (runId: string, tools: string[]) => void;
+  handleRoundStart: (runId: string, tools: string[], startedAt?: number) => void;
   handleTextDelta: (content: string) => void;
   handleThinkingDelta: (content: string) => void;
   handleAssistantMessage: (
@@ -44,7 +102,7 @@ interface ChatState {
     toolCalls: ToolCall[],
     runId: string
   ) => void;
-  handleRoundDone: (usage?: TokenUsage) => void;
+  handleRoundDone: (usage?: TokenUsage, durationMs?: number) => void;
   handleError: (error: string) => void;
   handleCompaction: (summary: string, tokensBefore: number) => void;
 
@@ -71,6 +129,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   sseState: 'disconnected',
   lastUsage: null,
   lastError: null,
+  currentRound: { ...initialCurrentRound },
+  cumulative: { ...initialCumulative },
+  roundsHistory: [],
   pendingCount: 0,
   reconnectCounter: 0,
 
@@ -82,7 +143,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ sseState: 'connected', lastError: null });
   },
 
-  handleRoundStart: (runId, tools) => {
+  handleRoundStart: (runId, tools, startedAt) => {
     set({
       sessionStatus: 'running',
       streamingText: '',
@@ -90,11 +151,40 @@ export const useChatStore = create<ChatState>((set, get) => ({
       currentRunId: runId,
       currentTools: tools,
       lastError: null,
+      currentRound: {
+        runId: runId,
+        startedAt: startedAt ?? Date.now(),
+        durationMs: null,
+        estimatedTokens: 0,
+        completionTokens: null,
+        promptTokens: null,
+        currentSpeed: 0,
+        finalSpeed: null,
+        toolsCount: 0,
+      },
     });
   },
 
   handleTextDelta: (content) => {
-    set((s) => ({ streamingText: s.streamingText + content }));
+    set((s) => {
+      const streamingText = s.streamingText + content;
+      const estimatedTokens = Math.max(1, Math.floor(streamingText.length / 4));
+      const now = Date.now();
+      let currentSpeed = s.currentRound.currentSpeed;
+      // 仅在距 startedAt > 300ms 时更新速度，避免初期波动
+      if (s.currentRound.startedAt && now - s.currentRound.startedAt > 300) {
+        const elapsedSec = (now - s.currentRound.startedAt) / 1000;
+        currentSpeed = elapsedSec > 0 ? Math.round(estimatedTokens / elapsedSec) : 0;
+      }
+      return {
+        streamingText,
+        currentRound: {
+          ...s.currentRound,
+          estimatedTokens,
+          currentSpeed,
+        },
+      };
+    });
   },
 
   handleThinkingDelta: (content) => {
@@ -118,19 +208,66 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set((s) => ({ messages: [...s.messages, newMessage] }));
     }
 
-    // 清空流式状态
-    // 有 tool_calls → waiting；无 → idle
-    set({
+    const toolsCount = toolCalls.length;
+    // 清空流式状态 + 累加工具调用数
+    set((s) => ({
       streamingText: '',
       streamingThinking: '',
-      sessionStatus: toolCalls.length > 0 ? 'waiting' : 'idle',
-    });
+      sessionStatus: toolsCount > 0 ? 'waiting' : 'idle',
+      currentRound: {
+        ...s.currentRound,
+        toolsCount: s.currentRound.toolsCount + toolsCount,
+      },
+      cumulative: {
+        ...s.cumulative,
+        totalToolCalls: s.cumulative.totalToolCalls + toolsCount,
+      },
+    }));
   },
 
-  handleRoundDone: (usage) => {
-    if (usage) {
-      set({ lastUsage: usage });
-    }
+  handleRoundDone: (usage, durationMs) => {
+    set((s) => {
+      const completionTokens = usage?.completion_tokens ?? null;
+      const promptTokens = usage?.prompt_tokens ?? null;
+      const tokenCount = completionTokens ?? s.currentRound.estimatedTokens;
+      const duration = durationMs ?? null;
+      const finalSpeed =
+        duration && duration > 0 && tokenCount > 0
+          ? Math.round((tokenCount / duration) * 1000)
+          : null;
+
+      const newCumulative: CumulativeStats = {
+        totalRounds: s.cumulative.totalRounds + 1,
+        totalPromptTokens: s.cumulative.totalPromptTokens + (promptTokens ?? 0),
+        totalCompletionTokens:
+          s.cumulative.totalCompletionTokens + (completionTokens ?? s.currentRound.estimatedTokens),
+        totalTokens: s.cumulative.totalTokens + (usage?.total_tokens ?? tokenCount),
+        totalDurationMs: s.cumulative.totalDurationMs + (duration ?? 0),
+        totalToolCalls: s.cumulative.totalToolCalls,
+      };
+
+      const newRecord: RoundRecord = {
+        index: newCumulative.totalRounds,
+        completionTokens,
+        estimatedTokens: s.currentRound.estimatedTokens,
+        durationMs: duration,
+        speed: finalSpeed,
+        toolsCount: s.currentRound.toolsCount,
+      };
+
+      return {
+        lastUsage: usage ?? s.lastUsage,
+        currentRound: {
+          ...s.currentRound,
+          completionTokens,
+          promptTokens,
+          durationMs: duration,
+          finalSpeed,
+        },
+        cumulative: newCumulative,
+        roundsHistory: [...s.roundsHistory, newRecord],
+      };
+    });
   },
 
   handleError: (error) => {
@@ -173,6 +310,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         sessionStatus: 'idle',
         lastUsage: null,
         lastError: null,
+        currentRound: { ...initialCurrentRound },
+        cumulative: { ...initialCumulative },
+        roundsHistory: [],
         pendingCount: 0,
         sseState: 'disconnected',
       });
@@ -187,11 +327,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const key = get().sessionKey;
     if (!key) return;
     try {
-      const [messages, pending] = await Promise.all([
+      const [newMessages, pending] = await Promise.all([
         SessionSMAPI.getMessages(key),
         SessionSMAPI.getPending(key),
       ]);
-      set({ messages, pendingCount: pending.length });
+      const oldMessages = get().messages;
+      // 增量合并：若最后一条 seq 和长度均相同，说明无新消息，跳过 messages 更新避免 UI 闪烁
+      const oldLastSeq = oldMessages.length > 0 ? oldMessages[oldMessages.length - 1].seq : 0;
+      const newLastSeq = newMessages.length > 0 ? newMessages[newMessages.length - 1].seq : 0;
+      if (oldLastSeq === newLastSeq && oldMessages.length === newMessages.length) {
+        set({ pendingCount: pending.length });
+      } else {
+        set({ messages: newMessages, pendingCount: pending.length });
+      }
     } catch (e) {
       console.error('加载消息失败:', e);
     }
@@ -268,6 +416,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sseState: 'disconnected',
       lastUsage: null,
       lastError: null,
+      currentRound: { ...initialCurrentRound },
+      cumulative: { ...initialCumulative },
+      roundsHistory: [],
       pendingCount: 0,
       reconnectCounter: 0,
     }),

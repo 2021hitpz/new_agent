@@ -1,6 +1,8 @@
 """文件系统操作封装（仅允许访问 workspace_root 内的路径）。"""
 from __future__ import annotations
 
+import base64
+import mimetypes
 import os
 import shutil
 from pathlib import Path
@@ -43,6 +45,25 @@ async def fs_read(path: str, offset: int = 0, limit: int = 2000) -> dict:
         "total_lines": len(lines),
         "offset": offset,
         "limit": limit,
+    }
+
+
+async def fs_read_binary(path: str) -> dict:
+    """读取二进制文件并返回 base64 编码内容（用于图片展示）。"""
+    p = _resolve(path)
+    if not p.exists() or not p.is_file():
+        raise HTTPException(
+            status_code=404, detail=f"文件不存在: {path}"
+        )
+    raw = p.read_bytes()
+    b64 = base64.b64encode(raw).decode("ascii")
+    mime_type, _ = mimetypes.guess_type(str(p))
+    if not mime_type:
+        mime_type = "application/octet-stream"
+    return {
+        "path": str(p.relative_to(config.workspace_root.resolve())),
+        "data": b64,
+        "mime_type": mime_type,
     }
 
 
@@ -110,7 +131,7 @@ def workspace_info() -> dict:
     root.mkdir(parents=True, exist_ok=True)
     return {
         "workspace": str(root),
-        "capabilities": ["fs.read", "fs.write", "fs.list", "fs.stat", "fs.delete",
+        "capabilities": ["fs.read", "fs.read-binary", "fs.write", "fs.list", "fs.stat", "fs.delete",
                          "process.exec", "process.start", "process.kill",
                          "process.stdin", "process.output", "process.list"],
     }

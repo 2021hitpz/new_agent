@@ -51,10 +51,26 @@ async def init_db(url: str | None = None, echo: bool = False) -> None:
         _engine, expire_on_commit=False, class_=AsyncSession
     )
     async with _engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        # 逐表建表：多服务并发对同一 SQLite 文件执行 CREATE TABLE 时，
+        # create_all 的 checkfirst 在竞态窗口内会误判表不存在，导致
+        # "table already exists" 报错使服务启动失败。逐表 try/except
+        # 容错已存在的表，根治本地模式 7 服务并发启动问题。
+        await conn.run_sync(_create_tables_safe)
         # 轻量迁移：为旧库补 attachments_json 列。
         # create_all 只建不存在的表，不会给已存在的表加新列。
         await _migrate_add_attachments(conn)
+        await _migrate_add_soul_md(conn)
+
+
+def _create_tables_safe(sync_conn) -> None:
+    """逐表建表，忽略 'already exists' 错误（多服务并发场景）。"""
+    for table in Base.metadata.sorted_tables:
+        try:
+            table.create(sync_conn, checkfirst=True)
+        except Exception as e:
+            if "already exists" in str(e).lower():
+                continue
+            raise
 
 
 async def _migrate_add_attachments(conn) -> None:
@@ -70,6 +86,16 @@ async def _migrate_add_attachments(conn) -> None:
         except Exception:
             # 列已存在（或表不存在），忽略
             pass
+
+
+async def _migrate_add_soul_md(conn) -> None:
+    """为 sessions 补 soul_md 列（若缺失）。"""
+    try:
+        await conn.execute(
+            text("ALTER TABLE sessions ADD COLUMN soul_md TEXT")
+        )
+    except Exception:
+        pass
 
 
 @asynccontextmanager

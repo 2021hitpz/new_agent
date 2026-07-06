@@ -9,7 +9,9 @@ import ThinkingPanel from './ThinkingPanel';
 import MessageItem from './MessageItem';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import type { Message } from '../../types/session';
+import type { ImageAttachment } from '../../types/session';
 import type { SessionStatus, SseState, TokenUsage } from '../../types/common';
+import type { CurrentRoundStats, CumulativeStats } from '../../stores/chatStore';
 
 interface MessageStreamProps {
   sessionKey: string | null;
@@ -21,6 +23,8 @@ interface MessageStreamProps {
   lastUsage: TokenUsage | null;
   pendingCount: number;
   lastError: string | null;
+  currentRound: CurrentRoundStats;
+  cumulative: CumulativeStats;
 }
 
 export default function MessageStream({
@@ -33,6 +37,8 @@ export default function MessageStream({
   lastUsage,
   pendingCount,
   lastError,
+  currentRound,
+  cumulative,
 }: MessageStreamProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -42,13 +48,17 @@ export default function MessageStream({
   }, [messages, streamingText, streamingThinking]);
 
   // 构建 tool_call_id → result 的映射
-  const toolResults = new Map<string, { content: string; isError: boolean }>();
+  const toolResults = new Map<string, { content: string; isError: boolean; attachments?: ImageAttachment[] }>();
   for (const msg of messages) {
     if (msg.role === 'tool' && msg.tool_call_id) {
       const content = msg.content || '';
       const isError = content.toLowerCase().includes('"is_error":true') ||
                       content.toLowerCase().startsWith('error');
-      toolResults.set(msg.tool_call_id, { content, isError });
+      toolResults.set(msg.tool_call_id, {
+        content,
+        isError,
+        attachments: msg.attachments ?? undefined,
+      });
     }
   }
 
@@ -61,6 +71,8 @@ export default function MessageStream({
         lastUsage={lastUsage}
         pendingCount={pendingCount}
         lastError={lastError}
+        currentRound={currentRound}
+        cumulative={cumulative}
       />
 
       <div style={{ flex: 1, overflow: 'auto', padding: '16px 24px' }}>

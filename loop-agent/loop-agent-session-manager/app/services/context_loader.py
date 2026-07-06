@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import Any
 
 from een.sdk.db.engine import db_session
@@ -12,12 +13,29 @@ from een.sdk.agents.tool import get_tool_entry, get_tool_groups
 
 logger = logging.getLogger(__name__)
 
+# ──────────────── 基础系统提示词（从文件读取，始终注入）────────────────
+
+_BASE_SYSTEM_PROMPT_PATH = Path(__file__).parent.parent / "base_system_prompt.md"
+with open(_BASE_SYSTEM_PROMPT_PATH, "r", encoding="utf-8") as _f:
+    _BASE_SYSTEM_PROMPT = _f.read()
+
 
 async def resolve_instructions(session_key: str) -> str:
-    """组装 system prompt：所有 active 的 system_prompt_blocks 按 priority 拼接。"""
+    """组装 system prompt：base_system_prompt.md + soul.md + system_prompt_blocks。
+
+    层级：
+    1. base_system_prompt.md — 文件，固定基础提示（图片说明、工作方式等）
+    2. soul.md — 数据库 sessions.soul_md，per-session 定义角色/语气/人设
+    3. system_prompt_blocks — 数据库，额外动态指令（按 priority 排序）
+    """
     async with db_session() as db:
         blocks = await crud.list_system_prompts(db, session_key)
-    return "\n\n".join(b.content for b in blocks)
+        session = await crud.get_session(db, session_key)
+    parts = [_BASE_SYSTEM_PROMPT]
+    if session and session.soul_md:
+        parts.append(session.soul_md)
+    parts.extend(b.content for b in blocks)
+    return "\n\n".join(parts)
 
 
 async def build_tool_defs_for_session(
@@ -100,11 +118,15 @@ async def load_history(session_key: str) -> list[dict[str, Any]]:
             else:
                 messages.append({"role": "user", "content": r.content or ""})
         elif r.role == "assistant":
-            msg: dict[str, Any] = {"role": "assistant"}
-            if r.content:
-                msg["content"] = r.content
-            if r.tool_calls_json:
-                msg["tool_calls"] = json.loads(r.tool_calls_json)
+            tool_calls = json.loads(r.tool_calls_json) if r.tool_calls_json else None
+            content = r.content or ""
+            # 跳过完全空的 assistant 消息（历史空回复 bug 的脏数据残留）：
+            # 既无文本又无 tool_calls，发给 LLM 会触发 MissingParameter: input.content
+            if not content and not tool_calls:
+                continue
+            msg: dict[str, Any] = {"role": "assistant", "content": content}
+            if tool_calls:
+                msg["tool_calls"] = tool_calls
             messages.append(msg)
         elif r.role == "tool":
             messages.append(

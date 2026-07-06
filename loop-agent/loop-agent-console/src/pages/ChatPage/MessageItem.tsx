@@ -4,12 +4,12 @@
 import { UserOutlined, RobotOutlined } from '@ant-design/icons';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import ToolCallCard from './ToolCallCard';
-import type { Message, ToolCall } from '../../types/session';
+import type { Message, ToolCall, ImageAttachment } from '../../types/session';
 
 interface MessageItemProps {
   message: Message;
   // 关联的 tool 消息结果（tool_call_id 匹配）
-  toolResults?: Map<string, { content: string; isError: boolean }>;
+  toolResults?: Map<string, { content: string; isError: boolean; attachments?: ImageAttachment[] }>;
 }
 
 export default function MessageItem({ message, toolResults }: MessageItemProps) {
@@ -93,6 +93,9 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
   }
 
   // assistant 消息 —— Markdown 渲染，左对齐
+  const attachedImages: ImageAttachment[] = message.tool_calls
+    ? message.tool_calls.flatMap((tc) => toolResults?.get(tc.id)?.attachments ?? [])
+    : [];
   return (
     <div style={{ display: 'flex', margin: '12px 0' }}>
       <div style={{ marginRight: 8, marginTop: 4 }}>
@@ -100,6 +103,18 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
       </div>
       <div style={{ maxWidth: '80%', minWidth: 0 }}>
         {message.content && <MarkdownRenderer content={message.content} />}
+        {attachedImages.length > 0 && (
+          <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {attachedImages.map((a, i) => (
+              <img
+                key={i}
+                src={a.data}
+                alt="生成图片"
+                style={{ maxWidth: 320, maxHeight: 320, borderRadius: 8 }}
+              />
+            ))}
+          </div>
+        )}
         {message.tool_calls && message.tool_calls.length > 0 && (
           <div style={{ marginTop: 8 }}>
             {message.tool_calls.map((tc) => {

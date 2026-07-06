@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -155,9 +156,15 @@ async def _run_llm_round_inner(session_key: str) -> None:
             temperature=llm_cfg.get("temperature", 0.7),
         )
         # 通知前端开始
+        started_at = int(time.time() * 1000)
         await rc.publish_event(
             session_key,
-            {"type": "round_start", "run_id": run_id, "tools": visible_names},
+            {
+                "type": "round_start",
+                "run_id": run_id,
+                "tools": visible_names,
+                "started_at": started_at,
+            },
         )
         # 调用 LLM 流式
         async for ev in provider.stream(req):
@@ -191,34 +198,48 @@ async def _run_llm_round_inner(session_key: str) -> None:
                 )
                 break
             elif ev.type == "done":
+                duration_ms = int(time.time() * 1000) - started_at
                 if ev.usage:
                     await rc.publish_event(
                         session_key,
-                        {"type": "round_done", "run_id": run_id, "usage": ev.usage},
+                        {
+                            "type": "round_done",
+                            "run_id": run_id,
+                            "usage": ev.usage,
+                            "duration_ms": duration_ms,
+                        },
                     )
                 else:
                     await rc.publish_event(
-                        session_key, {"type": "round_done", "run_id": run_id}
+                        session_key,
+                        {
+                            "type": "round_done",
+                            "run_id": run_id,
+                            "duration_ms": duration_ms,
+                        },
                     )
         # 保存 assistant 消息
-        async with db_session() as db:
-            await crud.add_message(
-                db,
-                session_key=session_key,
-                role="assistant",
-                content=handle.assistant_text or None,
-                tool_calls=handle.tool_calls or None,
+        # 仅在确实有文本/工具调用时保存：避免 LLM 429 等错误（provider 已发 error 事件并 break）
+        # 时，把完全空的 assistant 消息写入 DB，造成前端"无响应"假象
+        if handle.assistant_text or handle.tool_calls:
+            async with db_session() as db:
+                await crud.add_message(
+                    db,
+                    session_key=session_key,
+                    role="assistant",
+                    content=handle.assistant_text or None,
+                    tool_calls=handle.tool_calls or None,
+                )
+            # 通知前端 assistant 完成
+            await rc.publish_event(
+                session_key,
+                {
+                    "type": "assistant_message",
+                    "content": handle.assistant_text,
+                    "tool_calls": handle.tool_calls,
+                    "run_id": run_id,
+                },
             )
-        # 通知前端 assistant 完成
-        await rc.publish_event(
-            session_key,
-            {
-                "type": "assistant_message",
-                "content": handle.assistant_text,
-                "tool_calls": handle.tool_calls,
-                "run_id": run_id,
-            },
-        )
         # 处理 tool_calls（包含 group 展开）
         await _process_tool_calls(handle)
         # 收尾
@@ -301,7 +322,8 @@ async def _process_tool_calls(handle: RoundHandle) -> None:
             args = {}
         tasks.append(
             dispatch_tool(
-                handle.session_key, handle.run_id, name, args, worker_url
+                handle.session_key, handle.run_id, name, args, worker_url,
+                tool_call_id=tc.get("id", ""),
             )
         )
     call_ids = await asyncio.gather(*tasks, return_exceptions=False)
@@ -413,6 +435,7 @@ async def _handle_tool_result(
     run_id: str,
     content: str,
     is_error: bool = False,
+    attachments: list[dict] | None = None,
 ) -> None:
     """处理 tool-result：写消息 + DECR counter + 触发下一轮。"""
     rc = get_redis()
@@ -433,6 +456,7 @@ async def _handle_tool_result(
             role="tool",
             content=content,
             tool_call_id=tool_call_id,
+            attachments=attachments,
         )
     # 3. DECR round counter
     remaining = await rc.decr_round(session_key, run_id)

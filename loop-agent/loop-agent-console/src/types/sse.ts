@@ -14,6 +14,7 @@ export interface RoundStartEvent {
   type: 'round_start';
   run_id: string;
   tools: string[];
+  started_at?: number;
 }
 
 export interface TextDeltaEvent {
@@ -39,6 +40,7 @@ export interface RoundDoneEvent {
   type: 'round_done';
   run_id: string;
   usage?: TokenUsage;
+  duration_ms?: number;
 }
 
 export interface ErrorEvent {

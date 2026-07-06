@@ -21,6 +21,8 @@ const proxy = Object.fromEntries(
       target: `http://127.0.0.1:${port}`,
       changeOrigin: true,
       rewrite: (p: string) => p.replace(new RegExp(`^${prefix}`), ''),
+      // 禁用 socket 超时，防止 SSE 长连接被 proxy 断开
+      timeout: 0,
     },
   ])
 );

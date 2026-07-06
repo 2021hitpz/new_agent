@@ -21,12 +21,14 @@ async def dispatch_tool(
     tool_name: str,
     arguments: dict[str, Any],
     worker_url: str = "",
+    tool_call_id: str = "",
 ) -> str:
     """分发工具调用：SET pending key → POST /tools/invoke（fire-and-forget）。
 
-    返回 call_id。
+    返回 call_id（= LLM 的 tool_call id，用于 tool 消息的 tool_call_id，
+    使前端能按 tool_call.id 匹配到 tool 结果）。
     """
-    call_id = uuid.uuid4().hex
+    call_id = tool_call_id or uuid.uuid4().hex
     rc = get_redis()
     # 1. 从 DB 查工具的 server_url
     async with db_session() as db:

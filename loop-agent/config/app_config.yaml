@@ -25,6 +25,7 @@ default_tools:
   # 媒体生成
   - media.image
   - media.video
+  - display_image
   # Skill 兼容层
   - skill
 
