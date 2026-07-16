@@ -60,6 +60,7 @@ async def init_db(url: str | None = None, echo: bool = False) -> None:
         # create_all 只建不存在的表，不会给已存在的表加新列。
         await _migrate_add_attachments(conn)
         await _migrate_add_soul_md(conn)
+        await _migrate_add_session_name(conn)
         await _migrate_add_traces_table(conn)
 
 
@@ -94,6 +95,16 @@ async def _migrate_add_soul_md(conn) -> None:
     try:
         await conn.execute(
             text("ALTER TABLE sessions ADD COLUMN soul_md TEXT")
+        )
+    except Exception:
+        pass
+
+
+async def _migrate_add_session_name(conn) -> None:
+    """为 sessions 补 name 列（若缺失）。"""
+    try:
+        await conn.execute(
+            text("ALTER TABLE sessions ADD COLUMN name VARCHAR(128)")
         )
     except Exception:
         pass

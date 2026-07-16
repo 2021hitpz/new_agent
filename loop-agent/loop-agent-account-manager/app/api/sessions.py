@@ -21,6 +21,7 @@ def _gen_key() -> str:
 
 class CreateSessionReq(BaseModel):
     account_id: int
+    name: str | None = None
     worker_url: str | None = None
     model_settings: dict[str, Any] | None = None
     env_vars: dict[str, str] | None = None
@@ -33,6 +34,7 @@ class UpdateSessionConfigReq(BaseModel):
     model_settings: dict[str, Any] | None = None
     tools: list[str] | None = None
     env_vars: dict[str, str] | None = None
+    name: str | None = None
 
 
 @router.post("/sessions")
@@ -49,6 +51,7 @@ async def create_session(body: CreateSessionReq) -> dict:
             account_id=body.account_id,
             worker_url=worker_url,
             model_config=body.model_settings,
+            name=body.name,
         )
         # cascade account env_vars → session
         await cascade_account_env_to_session(key, body.account_id)
@@ -65,6 +68,7 @@ async def create_session(body: CreateSessionReq) -> dict:
     return {
         "key": key,
         "account_id": body.account_id,
+        "name": body.name,
         "worker_url": worker_url,
         "status": "idle",
     }
@@ -87,6 +91,7 @@ async def list_sessions(account_id: int | None = None) -> dict:
             {
                 "key": r.key,
                 "account_id": r.account_id,
+                "name": r.name,
                 "status": r.status,
                 "worker_url": r.worker_url,
                 "cutoff_seq": r.cutoff_seq,
@@ -107,6 +112,7 @@ async def get_session(key: str) -> dict:
     return {
         "key": s.key,
         "account_id": s.account_id,
+        "name": s.name,
         "status": s.status,
         "worker_url": s.worker_url,
         "model_config": (
@@ -133,6 +139,8 @@ async def update_session_config(key: str, body: UpdateSessionConfigReq) -> dict:
             await crud.update_session_config(
                 db, key, model_config=body.model_settings
             )
+        if body.name is not None:
+            await crud.update_session_config(db, key, name=body.name)
         if body.tools is not None:
             await crud.set_session_tools(db, key, body.tools)
         if body.env_vars:
@@ -157,6 +165,7 @@ async def fork_session(key: str) -> dict:
             model_config=(
                 json.loads(s.model_config_json) if s.model_config_json else None
             ),
+            name=s.name,
         )
         # 复制 env_vars
         env_vars = await crud.get_session_env_vars(db, key)

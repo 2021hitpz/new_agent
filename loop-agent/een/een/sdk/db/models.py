@@ -65,6 +65,7 @@ class SessionRow(Base):
     account_id: Mapped[int] = mapped_column(
         ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False
     )
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="idle", nullable=False)
     # idle / running / waiting
     worker_url: Mapped[str | None] = mapped_column(String(256), nullable=True)

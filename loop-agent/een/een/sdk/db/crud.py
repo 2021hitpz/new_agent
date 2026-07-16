@@ -110,12 +110,14 @@ async def create_session(
     account_id: int,
     worker_url: str | None = None,
     model_config: dict[str, Any] | None = None,
+    name: str | None = None,
 ) -> SessionRow:
     row = SessionRow(
         key=key,
         account_id=account_id,
         worker_url=worker_url,
         model_config_json=json.dumps(model_config) if model_config else None,
+        name=name,
     )
     db.add(row)
     await db.flush()
@@ -142,12 +144,15 @@ async def update_session_config(
     key: str,
     worker_url: str | None = None,
     model_config: dict[str, Any] | None = None,
+    name: str | None = None,
 ) -> None:
     values: dict[str, Any] = {"updated_at": datetime.now()}
     if worker_url is not None:
         values["worker_url"] = worker_url
     if model_config is not None:
         values["model_config_json"] = json.dumps(model_config)
+    if name is not None:
+        values["name"] = name
     await db.execute(
         update(SessionRow).where(SessionRow.key == key).values(**values)
     )

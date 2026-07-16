@@ -48,6 +48,7 @@ export default function SessionsPage() {
     const values = await createForm.validateFields();
     const key = await createSession({
       account_id: values.account_id,
+      name: values.name,
       worker_url: values.worker_url,
       system_prompt: values.system_prompt,
     });
@@ -98,16 +99,26 @@ export default function SessionsPage() {
       worker_url: values.worker_url,
       tools,
       env_vars: envVars,
+      name: values.name,
     });
     message.success('配置更新成功');
   };
 
   const columns: ColumnsType<SessionListItem> = [
     {
-      title: 'Session Key',
+      title: '会话',
       dataIndex: 'key',
       width: 280,
-      render: (key: string) => <code style={{ fontSize: 12 }}>{key}</code>,
+      render: (_, record) => (
+        <div>
+          <div style={{ fontWeight: record.name ? 500 : 400 }}>
+            {record.name || <code style={{ fontSize: 12 }}>{record.key}</code>}
+          </div>
+          {record.name && (
+            <code style={{ fontSize: 11, color: '#999' }}>{record.key}</code>
+          )}
+        </div>
+      ),
     },
     { title: '账号 ID', dataIndex: 'account_id', width: 80 },
     {
@@ -179,6 +190,9 @@ export default function SessionsPage() {
         }}
       >
         <Form form={createForm} layout="vertical">
+          <Form.Item name="name" label="会话名称（可选）">
+            <Input placeholder="如：股票分析助手" />
+          </Form.Item>
           <Form.Item name="account_id" label="账号" rules={[{ required: true }]}>
             <Select
               placeholder="选择账号"
@@ -278,8 +292,12 @@ export default function SessionsPage() {
                     initialValues={{
                       worker_url: currentSessionAM.worker_url || '',
                       tools_str: currentSessionAM.tools?.join(', ') || '',
+                      name: currentSessionAM.name || '',
                     }}
                   >
+                    <Form.Item name="name" label="会话名称">
+                      <Input placeholder="会话名称" />
+                    </Form.Item>
                     <Form.Item name="worker_url" label="Worker URL">
                       <Input />
                     </Form.Item>

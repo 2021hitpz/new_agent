@@ -28,7 +28,7 @@ async def memory_read(params: MemoryReadParams) -> ToolResult:
         return ToolResult(content="[memory.read 失败] 未配置 worker_url", is_error=True)
     # 安全化文件名
     safe_name = os.path.basename(params.name.replace(" ", "_"))
-    path = f".memory/{safe_name}.md"
+    path = f".memory/{sk}/{safe_name}.md"
     try:
         result = await call_worker_fs_read(path, s.worker_url, offset=0, limit=10000)
     except Exception as e:

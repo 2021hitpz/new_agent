@@ -27,6 +27,7 @@ interface SessionState {
     key: string,
     data: Parameters<typeof SessionAMAPI.updateConfig>[1]
   ) => Promise<void>;
+  renameSession: (key: string, name: string) => Promise<void>;
   reset: () => void;
 }
 
@@ -86,6 +87,15 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   updateSessionConfig: async (key, data) => {
     await SessionAMAPI.updateConfig(key, data);
     await get().fetchSessionDetail(key);
+  },
+
+  renameSession: async (key, name) => {
+    await SessionAMAPI.updateConfig(key, { name });
+    set((s) => ({
+      sessions: s.sessions.map((sess) =>
+        sess.key === key ? { ...sess, name } : sess
+      ),
+    }));
   },
 
   reset: () =>

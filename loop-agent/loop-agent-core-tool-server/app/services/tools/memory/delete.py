@@ -24,7 +24,7 @@ async def memory_delete(params: MemoryDeleteParams) -> ToolResult:
     if s is None or not s.worker_url:
         return ToolResult(content="[memory.delete 失败] 未配置 worker_url", is_error=True)
     safe_name = os.path.basename(params.name.replace(" ", "_"))
-    path = f".memory/{safe_name}.md"
+    path = f".memory/{sk}/{safe_name}.md"
     try:
         await call_worker_fs_delete(path, s.worker_url)
     except Exception as e:

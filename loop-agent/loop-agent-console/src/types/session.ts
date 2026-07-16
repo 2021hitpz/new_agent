@@ -4,6 +4,7 @@ import type { SessionStatus } from './common';
 
 export interface CreateSessionReq {
   account_id: number;
+  name?: string;
   worker_url?: string;
   model_settings?: Record<string, unknown>;
   env_vars?: Record<string, string>;
@@ -21,6 +22,7 @@ export interface SessionSummary {
 export interface SessionListItem {
   key: string;
   account_id: number;
+  name?: string | null;
   status: string;
   worker_url: string | null;
   cutoff_seq: number;
@@ -29,6 +31,7 @@ export interface SessionListItem {
 export interface SessionDetailAM {
   key: string;
   account_id: number;
+  name?: string | null;
   status: SessionStatus;
   worker_url: string | null;
   model_config: Record<string, unknown> | null;
@@ -52,6 +55,7 @@ export interface UpdateSessionConfigReq {
   model_settings?: Record<string, unknown>;
   tools?: string[];
   env_vars?: Record<string, string>;
+  name?: string;
 }
 
 export interface ForkResponse {

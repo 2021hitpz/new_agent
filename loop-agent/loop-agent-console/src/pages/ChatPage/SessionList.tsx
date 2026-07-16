@@ -1,9 +1,8 @@
 // SessionList —— 左侧 session 列表
 
-import { useEffect } from 'react';
-import { List, Button, Input, Empty, Spin } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { List, Button, Input, Empty, Spin, Popover } from 'antd';
+import { ReloadOutlined, EditOutlined } from '@ant-design/icons';
 import StatusBadge from '../../components/StatusBadge';
 import { useSessionStore } from '../../stores/sessionStore';
 import type { SessionListItem } from '../../types/session';
@@ -14,15 +13,38 @@ interface SessionListProps {
 }
 
 export default function SessionList({ currentKey, onSelect }: SessionListProps) {
-  const { sessions, loading, fetchSessions } = useSessionStore();
+  const { sessions, loading, fetchSessions, renameSession } = useSessionStore();
   const [search, setSearch] = useState('');
+  const [editName, setEditName] = useState('');
 
   useEffect(() => {
     fetchSessions();
   }, [fetchSessions]);
 
-  const filtered = sessions.filter((s) =>
-    s.key.toLowerCase().includes(search.toLowerCase())
+  const filtered = sessions.filter(
+    (s) =>
+      s.key.toLowerCase().includes(search.toLowerCase()) ||
+      (s.name || '').toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleRename = async (key: string) => {
+    await renameSession(key, editName);
+  };
+
+  const renderRenamePopover = (item: SessionListItem) => (
+    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+      <Input
+        size="small"
+        value={editName}
+        onChange={(e) => setEditName(e.target.value)}
+        placeholder="会话名称"
+        style={{ width: 160 }}
+        onPressEnter={() => handleRename(item.key)}
+      />
+      <Button size="small" type="primary" onClick={() => handleRename(item.key)}>
+        保存
+      </Button>
+    </div>
   );
 
   return (
@@ -64,18 +86,52 @@ export default function SessionList({ currentKey, onSelect }: SessionListProps) 
                 }}
               >
                 <div style={{ width: '100%', minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      fontFamily: 'monospace',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      color: '#333',
-                    }}
-                  >
-                    {item.key}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <div
+                      style={{
+                        flex: 1,
+                        fontSize: 12,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        color: '#333',
+                        fontWeight: item.name ? 500 : 400,
+                      }}
+                    >
+                      {item.name || item.key}
+                    </div>
+                    <Popover
+                      trigger="click"
+                      placement="right"
+                      title="重命名会话"
+                      content={renderRenamePopover(item)}
+                      onOpenChange={(open) => {
+                        if (open) setEditName(item.name || '');
+                      }}
+                    >
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<EditOutlined />}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ flexShrink: 0 }}
+                      />
+                    </Popover>
                   </div>
+                  {!item.name && (
+                    <div
+                      style={{
+                        fontSize: 10,
+                        fontFamily: 'monospace',
+                        color: '#aaa',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {item.key}
+                    </div>
+                  )}
                   <div style={{ marginTop: 2 }}>
                     <StatusBadge status={item.status} size="small" />
                     <span style={{ marginLeft: 8, fontSize: 11, color: '#999' }}>

@@ -23,7 +23,7 @@ async def memory_search(params: MemorySearchParams) -> ToolResult:
         return ToolResult(content="[memory.search 失败] 未配置 worker_url", is_error=True)
     safe_kw = params.keyword.replace("'", "'\\''")
     cmd = (
-        f"mkdir -p .memory && grep -rn -E '{safe_kw}' .memory/ 2>/dev/null | head -50"
+        f"mkdir -p .memory/{sk} && grep -rn -E '{safe_kw}' .memory/{sk}/ 2>/dev/null | head -50"
     )
     try:
         result = await call_worker_exec(cmd, s.worker_url, timeout=15)

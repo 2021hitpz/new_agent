@@ -65,6 +65,20 @@ async def build_tool_defs_for_session(
         else:
             all_names = session_tools
 
+        # 水合：把 session_tools 中的 group 名展开为其子工具
+        # 否则展开 group 后子工具不在 all_names 中，filter 无法让它们出现
+        if all_names:
+            from een.sdk.db.models import ToolRegistryRow
+            from sqlalchemy import select
+            children_res = await db.execute(
+                select(ToolRegistryRow.tool_name).where(
+                    ToolRegistryRow.group_key.in_(all_names),
+                    ToolRegistryRow.tool_type == "tool",
+                )
+            )
+            children = [r[0] for r in children_res.all()]
+            all_names = list(dict.fromkeys(all_names + children))  # 去重保序
+
     visible_names = expander.filter(all_names, expansion_state)
 
     # 转 OpenAI 风格 tools 定义
