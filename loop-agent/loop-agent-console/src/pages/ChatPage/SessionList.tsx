@@ -76,12 +76,12 @@ export default function SessionList({ currentKey, onSelect }: SessionListProps) 
             renderItem={(item: SessionListItem) => (
               <List.Item
                 onClick={() => onSelect(item.key)}
+                className={
+                  currentKey === item.key ? 'session-item--active' : 'session-item--inactive'
+                }
                 style={{
                   cursor: 'pointer',
                   padding: '8px 12px',
-                  background: currentKey === item.key ? '#e6f4ff' : undefined,
-                  borderLeft:
-                    currentKey === item.key ? '3px solid #1677ff' : '3px solid transparent',
                   transition: 'all 0.2s',
                 }}
               >
@@ -94,7 +94,7 @@ export default function SessionList({ currentKey, onSelect }: SessionListProps) 
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
-                        color: '#333',
+                        color: 'var(--text)',
                         fontWeight: item.name ? 500 : 400,
                       }}
                     >
@@ -122,8 +122,8 @@ export default function SessionList({ currentKey, onSelect }: SessionListProps) 
                     <div
                       style={{
                         fontSize: 10,
-                        fontFamily: 'monospace',
-                        color: '#aaa',
+                        fontFamily: 'var(--font-mono)',
+                        color: 'var(--text-muted)',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -134,7 +134,7 @@ export default function SessionList({ currentKey, onSelect }: SessionListProps) 
                   )}
                   <div style={{ marginTop: 2 }}>
                     <StatusBadge status={item.status} size="small" />
-                    <span style={{ marginLeft: 8, fontSize: 11, color: '#999' }}>
+                    <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)' }}>
                       #{item.account_id}
                     </span>
                   </div>

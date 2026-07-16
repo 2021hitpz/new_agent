@@ -121,12 +121,12 @@ export default function SkillsPage() {
               description={
                 <div>
                   <p style={{ marginBottom: 4 }}>{skill.description}</p>
-                  <code style={{ fontSize: 11, color: '#999' }}>{skill.path}</code>
+                  <code style={{ fontSize: 11, color: 'var(--text-muted)' }}>{skill.path}</code>
                   <p
                     style={{
                       marginTop: 4,
                       fontSize: 12,
-                      color: '#999',
+                      color: 'var(--text-muted)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -155,7 +155,7 @@ export default function SkillsPage() {
           </div>
         ) : currentContent ? (
           <div>
-            <p style={{ color: '#666' }}>{currentContent.description}</p>
+            <p style={{ color: 'var(--text-muted)' }}>{currentContent.description}</p>
             <MarkdownRenderer content={currentContent.content} />
           </div>
         ) : (

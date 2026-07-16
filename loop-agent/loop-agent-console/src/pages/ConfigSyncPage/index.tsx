@@ -55,7 +55,7 @@ export default function ConfigSyncPage() {
       {config ? (
         <JsonViewer data={config} />
       ) : (
-        <p style={{ color: '#999' }}>{loading ? '加载中...' : '暂无配置'}</p>
+        <p style={{ color: 'var(--text-muted)' }}>{loading ? '加载中...' : '暂无配置'}</p>
       )}
     </Card>
   );

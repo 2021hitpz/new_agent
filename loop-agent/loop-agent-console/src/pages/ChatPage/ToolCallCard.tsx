@@ -29,7 +29,7 @@ export default function ToolCallCard({ toolCall, result, isError, loading }: Too
 
   const header = (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <ToolOutlined style={{ color: '#1677ff' }} />
+      <ToolOutlined style={{ color: 'var(--signal)' }} />
       <span style={{ fontWeight: 500 }}>{toolName}</span>
       {loading && <Spin indicator={<LoadingOutlined spin />} size="small" />}
       {result !== undefined && result !== null && !loading && (
@@ -45,7 +45,8 @@ export default function ToolCallCard({ toolCall, result, isError, loading }: Too
   return (
     <Collapse
       size="small"
-      style={{ margin: '4px 0', background: '#fafafa' }}
+      className="tool-card"
+      style={{ margin: '4px 0' }}
       items={[
         {
           key: '1',

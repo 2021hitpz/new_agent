@@ -22,7 +22,8 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
               return (
                 <code
                   style={{
-                    background: '#f0f0f0',
+                    background: 'var(--elevated)',
+                    border: '1px solid var(--border)',
                     padding: '2px 6px',
                     borderRadius: 3,
                     fontSize: 13,
@@ -52,13 +53,13 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
           },
           th({ children }) {
             return (
-              <th style={{ border: '1px solid #ddd', padding: '6px 12px', background: '#fafafa', textAlign: 'left' }}>
+              <th style={{ border: '1px solid var(--border)', padding: '6px 12px', background: 'var(--elevated)', textAlign: 'left' }}>
                 {children}
               </th>
             );
           },
           td({ children }) {
-            return <td style={{ border: '1px solid #ddd', padding: '6px 12px' }}>{children}</td>;
+            return <td style={{ border: '1px solid var(--border)', padding: '6px 12px' }}>{children}</td>;
           },
           // 链接新窗口打开
           a({ href, children }) {

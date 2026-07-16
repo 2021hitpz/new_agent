@@ -13,19 +13,16 @@ interface MessageItemProps {
 }
 
 export default function MessageItem({ message, toolResults }: MessageItemProps) {
-  // 压缩标记 banner
+  // 压缩标记 banner —— amber 信号
   if (message.role === 'compaction' || message.is_compaction) {
     return (
       <div
+        className="banner-amber"
         style={{
           margin: '8px 0',
           padding: '8px 16px',
-          background: '#fffbe6',
-          border: '1px solid #ffe58f',
-          borderRadius: 6,
           textAlign: 'center',
           fontSize: 13,
-          color: '#d48806',
         }}
       >
         {message.content || '历史已压缩'}
@@ -33,17 +30,15 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
     );
   }
 
-  // 用户消息 —— 蓝色气泡，右对齐
+  // 用户消息 —— signal 色气泡，右对齐
   if (message.role === 'user') {
     return (
       <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '12px 0' }}>
         <div
+          className="msg-bubble--user"
           style={{
             maxWidth: '70%',
             padding: '8px 14px',
-            background: '#1677ff',
-            color: '#fff',
-            borderRadius: '12px 12px 2px 12px',
             fontSize: 14,
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
@@ -64,7 +59,7 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
           )}
         </div>
         <div style={{ marginLeft: 8, marginTop: 4 }}>
-          <UserOutlined style={{ color: '#1677ff', fontSize: 18 }} />
+          <UserOutlined style={{ color: 'var(--signal)', fontSize: 18 }} />
         </div>
       </div>
     );
@@ -99,7 +94,7 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
   return (
     <div style={{ display: 'flex', margin: '12px 0' }}>
       <div style={{ marginRight: 8, marginTop: 4 }}>
-        <RobotOutlined style={{ color: '#52c41a', fontSize: 18 }} />
+        <RobotOutlined style={{ color: 'var(--signal)', fontSize: 18 }} />
       </div>
       <div style={{ maxWidth: '80%', minWidth: 0 }}>
         {message.content && <MarkdownRenderer content={message.content} />}

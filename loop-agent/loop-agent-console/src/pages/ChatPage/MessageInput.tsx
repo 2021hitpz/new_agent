@@ -125,8 +125,8 @@ export default function MessageInput({ onSend, disabled, placeholder }: MessageI
       onDragOver={handleDragOver}
       style={{
         padding: '12px 16px',
-        background: '#fff',
-        borderTop: '1px solid #f0f0f0',
+        background: 'var(--surface)',
+        borderTop: '1px solid var(--border)',
       }}
     >
       {/* Skill 选择栏 */}
@@ -150,7 +150,7 @@ export default function MessageInput({ onSend, disabled, placeholder }: MessageI
               label: (
                 <span>
                   <span style={{ fontWeight: 500 }}>{s.name}</span>
-                  <span style={{ marginLeft: 8, fontSize: 12, color: '#999' }}>
+                  <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-muted)' }}>
                     {s.description}
                   </span>
                 </span>

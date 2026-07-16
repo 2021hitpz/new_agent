@@ -1,0 +1,316 @@
+/* ============================================================
+ * LoopAgent 控制台 —— 仪器级控制面板设计系统
+ * 设计语言：深石板灰冷调底 + 单一薄荷青绿信号色
+ * 呼应示波器 / 精密仪器的视觉语言
+ * ============================================================ */
+
+/* ---------- 暗色（默认 / 主场景） ---------- */
+:root,
+[data-theme='dark'] {
+  --canvas: #0B0F14;
+  --surface: #111821;
+  --elevated: #1B2430;
+  --border: #232C38;
+  --text: #D5DDE6;
+  --text-muted: #7A8694;
+  --signal: #34D399;
+  --signal-soft: rgba(52, 211, 153, 0.14);
+  --signal-glow: rgba(52, 211, 153, 0.45);
+  --amber: #E0A82E;
+  --amber-soft: rgba(224, 168, 46, 0.14);
+  --danger: #F26565;
+  --info: #4FA8E0;
+
+  --font-sans: 'IBM Plex Sans', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', 'PingFang SC', Consolas, monospace;
+}
+
+/* ---------- 亮色 ---------- */
+[data-theme='light'] {
+  --canvas: #F6F7F9;
+  --surface: #FFFFFF;
+  --elevated: #FFFFFF;
+  --border: #E4E9EF;
+  --text: #1A2332;
+  --text-muted: #5B6878;
+  --signal: #0E9F7E;
+  --signal-soft: rgba(14, 159, 126, 0.10);
+  --signal-glow: rgba(14, 159, 126, 0.30);
+  --amber: #B8750A;
+  --amber-soft: rgba(184, 117, 10, 0.10);
+  --danger: #D64545;
+  --info: #0B6BCB;
+
+  --font-sans: 'IBM Plex Sans', 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', 'PingFang SC', Consolas, monospace;
+}
+
+/* ---------- 基础重置 ---------- */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* ---------- 自定义滚动条 ---------- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ---------- 键盘 focus 可见 ---------- */
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+ * 签名元素：Agent Loop 状态机轨道指示器
+ * 把 idle → running → waiting → running → idle 回环可视化
+ * ============================================================ */
+.loop-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 4px 0;
+}
+
+.loop-indicator__node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  z-index: 1;
+}
+
+.loop-indicator__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+  border: 2px solid var(--border);
+  transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.loop-indicator__label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  text-transform: lowercase;
+  transition: color 0.3s ease;
+  white-space: nowrap;
+}
+
+/* 节点间连线 */
+.loop-indicator__line {
+  width: 28px;
+  height: 2px;
+  background: var(--border);
+  margin: 0 -1px;
+  margin-bottom: 14px; /* 对齐节点圆点垂直中心 */
+  transition: background 0.3s ease;
+}
+
+/* —— 已经过的路径：signal 色 —— */
+.loop-indicator__line--passed {
+  background: var(--signal);
+}
+
+/* —— 当前节点：signal 色实心 + 发光 —— */
+.loop-indicator__dot--active {
+  background: var(--signal);
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--signal-soft), 0 0 10px var(--signal-glow);
+}
+
+[data-theme='light'] .loop-indicator__dot--active {
+  box-shadow: 0 0 0 3px var(--signal-soft);
+}
+
+.loop-indicator__node--active .loop-indicator__label {
+  color: var(--signal);
+  font-weight: 600;
+}
+
+/* —— waiting 节点：amber 色 —— */
+.loop-indicator__dot--waiting {
+  background: var(--amber);
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft), 0 0 10px rgba(224, 168, 46, 0.4);
+}
+
+.loop-indicator__node--waiting .loop-indicator__label {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* —— running 呼吸动画 —— */
+@keyframes loop-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--signal-soft), 0 0 6px var(--signal-glow);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--signal-soft), 0 0 14px var(--signal-glow);
+  }
+}
+
+.loop-indicator__dot--running {
+  animation: loop-pulse 1.8s ease-in-out infinite;
+}
+
+/* 尊重 prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .loop-indicator__dot--running {
+    animation: none;
+  }
+}
+
+/* ============================================================
+ * 消息气泡
+ * ============================================================ */
+.msg-bubble--user {
+  background: var(--signal);
+  color: #0B0F14;
+  border-radius: 12px 12px 2px 12px;
+}
+
+[data-theme='light'] .msg-bubble--user {
+  color: #ffffff;
+}
+
+.msg-bubble--assistant {
+  background: transparent;
+}
+
+/* compaction / thinking banner —— amber 信号 */
+.banner-amber {
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
+  color: var(--amber);
+  border-radius: 6px;
+}
+
+/* ============================================================
+ * 代码块 / JSON 预览 —— elevated 背景
+ * ============================================================ */
+.code-surface {
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.code-header {
+  background: var(--surface);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+
+/* ============================================================
+ * 侧边栏品牌区 —— 仪器面板感
+ * ============================================================ */
+.brand-mark {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-mark__icon {
+  color: var(--signal);
+  display: flex;
+  align-items: center;
+}
+
+.brand-mark__slash {
+  color: var(--text-muted);
+}
+
+/* 路由标题 —— mono 字体 */
+.route-title {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+/* ============================================================
+ * 选中态 session 条目 —— signal 左边框 + signal-soft 背景
+ * ============================================================ */
+.session-item--active {
+  background: var(--signal-soft) !important;
+  border-left: 3px solid var(--signal) !important;
+}
+
+.session-item--inactive {
+  border-left: 3px solid transparent;
+}
+
+/* ============================================================
+ * 工具卡片 —— elevated 背景
+ * ============================================================ */
+.tool-card {
+  background: var(--elevated) !important;
+  border: 1px solid var(--border);
+}
+
+/* ============================================================
+ * 统计面板背景
+ * ============================================================ */
+.stats-panel-bg {
+  background: var(--canvas);
+}
+
+/* ============================================================
+ * antd Splitter 暗色补丁 —— 分割条对齐 border 色
+ * ============================================================ */
+.ant-splitter-bar {
+  background: var(--border) !important;
+}
+
+/* ============================================================
+ * 通用文字辅助类
+ * ============================================================ */
+.text-muted {
+  color: var(--text-muted);
+}
+
+.text-signal {
+  color: var(--signal);
+}
+
+.text-amber {
+  color: var(--amber);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}

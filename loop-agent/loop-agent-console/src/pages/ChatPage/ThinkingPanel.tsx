@@ -15,12 +15,13 @@ export default function ThinkingPanel({ content, defaultExpanded = false }: Thin
     <Collapse
       size="small"
       defaultActiveKey={defaultExpanded ? ['1'] : []}
-      style={{ margin: '4px 0', background: '#fffbe6', border: '1px solid #ffe58f' }}
+      className="banner-amber"
+      style={{ margin: '4px 0' }}
       items={[
         {
           key: '1',
           label: (
-            <span style={{ color: '#d48806', fontSize: 13 }}>
+            <span style={{ color: 'var(--amber)', fontSize: 13 }}>
               <BulbOutlined /> 思考过程
             </span>
           ),
@@ -29,7 +30,7 @@ export default function ThinkingPanel({ content, defaultExpanded = false }: Thin
               style={{
                 whiteSpace: 'pre-wrap',
                 fontSize: 13,
-                color: '#8c8c8c',
+                color: 'var(--text-muted)',
                 fontStyle: 'italic',
                 lineHeight: 1.6,
               }}

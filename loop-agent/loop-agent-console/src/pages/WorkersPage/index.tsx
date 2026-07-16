@@ -172,13 +172,13 @@ export default function WorkersPage() {
                           >
                             <Space>
                               {entry.is_dir ? (
-                                <FolderOutlined style={{ color: '#1677ff' }} />
+                                <FolderOutlined style={{ color: 'var(--signal)' }} />
                               ) : (
                                 <FileOutlined />
                               )}
                               <span>{entry.name}</span>
                               {!entry.is_dir && (
-                                <span style={{ color: '#999', fontSize: 12 }}>
+                                <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
                                   {formatSize(entry.size)}
                                 </span>
                               )}
@@ -195,7 +195,8 @@ export default function WorkersPage() {
                         </h4>
                         <pre
                           style={{
-                            background: '#f5f5f5',
+                            background: 'var(--elevated)',
+                            border: '1px solid var(--border)',
                             padding: 12,
                             borderRadius: 6,
                             maxHeight: 300,

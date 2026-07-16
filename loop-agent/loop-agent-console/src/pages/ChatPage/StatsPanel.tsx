@@ -28,11 +28,11 @@ export default function StatsPanel({ currentRound, cumulative, roundsHistory }: 
 
   return (
     <div
+      className="stats-panel-bg"
       style={{
         height: '100%',
         overflow: 'auto',
         padding: '12px',
-        background: 'var(--ant-color-fill-alter, #fafafa)',
       }}
     >
       {/* 当前轮 */}
@@ -134,7 +134,8 @@ export default function StatsPanel({ currentRound, cumulative, roundsHistory }: 
                     alignItems: 'center',
                     gap: 8,
                     padding: '4px 8px',
-                    background: 'var(--ant-color-bg-container, #fff)',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
                     borderRadius: 4,
                     fontSize: 12,
                   }}
@@ -144,10 +145,10 @@ export default function StatsPanel({ currentRound, cumulative, roundsHistory }: 
                     {r.completionTokens ?? r.estimatedTokens}
                     {r.completionTokens === null ? ' tok(估)' : ' tok'}
                   </span>
-                  <span style={{ color: '#999' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>
                     {r.durationMs !== null ? `${(r.durationMs / 1000).toFixed(1)}s` : '—'}
                   </span>
-                  <span style={{ color: '#999' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>
                     {r.speed !== null ? `${r.speed} t/s` : ''}
                   </span>
                   {r.toolsCount > 0 && (

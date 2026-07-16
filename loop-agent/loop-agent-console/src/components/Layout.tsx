@@ -33,6 +33,25 @@ const menuItems = [
   { key: '/config', icon: <SettingOutlined />, label: '配置' },
 ];
 
+// 小 loop SVG 图标 —— 呼应 Agent Loop 回环概念
+function LoopIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.83.94 6.6 2.5" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
 export default function Layout() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
@@ -42,24 +61,41 @@ export default function Layout() {
 
   // 当前选中的菜单项（取第一级路径）
   const selectedKey = '/' + location.pathname.split('/')[1];
+  const currentLabel = menuItems.find((m) => m.key === selectedKey)?.label || 'loop//agent';
 
   return (
     <AntLayout style={{ minHeight: '100vh' }}>
-      <Sider collapsible collapsed={collapsed} onCollapse={setCollapsed}>
+      {/* 侧边栏始终深色 surface —— 仪器面板感 */}
+      <Sider
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
+        style={{
+          background: '#0B0F14',
+          borderRight: '1px solid #232C38',
+        }}
+      >
         <div
+          className="brand-mark"
           style={{
             height: 48,
             margin: 12,
-            color: '#fff',
-            fontSize: collapsed ? 14 : 16,
-            fontWeight: 600,
+            fontSize: collapsed ? 16 : 15,
             textAlign: 'center',
             lineHeight: '48px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
+            justifyContent: 'center',
           }}
         >
-          {collapsed ? 'LA' : 'LoopAgent 控制台'}
+          <span className="brand-mark__icon">
+            <LoopIcon size={collapsed ? 20 : 18} />
+          </span>
+          {!collapsed && (
+            <span>
+              loop<span className="brand-mark__slash">//</span>agent
+            </span>
+          )}
         </div>
         <Menu
           theme="dark"
@@ -74,14 +110,14 @@ export default function Layout() {
           style={{
             padding: '0 24px',
             background: token.colorBgContainer,
+            borderBottom: '1px solid var(--border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            height: 48,
           }}
         >
-          <span style={{ fontSize: 16, fontWeight: 500 }}>
-            {menuItems.find((m) => m.key === selectedKey)?.label || 'LoopAgent'}
-          </span>
+          <span className="route-title">{currentLabel}</span>
           <Space>
             <Tooltip title={mode === 'dark' ? '切换到亮色' : '切换到暗色'}>
               <Button

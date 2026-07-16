@@ -55,7 +55,7 @@ export default function ChatPage() {
     sseState !== 'connected';
 
   return (
-    <div style={{ height: 'calc(100vh - 112px)', background: '#fff', borderRadius: 8 }}>
+    <div style={{ height: 'calc(100vh - 112px)', background: 'var(--surface)', borderRadius: 8, overflow: 'hidden' }}>
       <Splitter style={{ height: '100%' }}>
         <Splitter.Panel defaultSize={280} min={200} max={400}>
           <SessionList currentKey={sessionKey} onSelect={handleSelectSession} />

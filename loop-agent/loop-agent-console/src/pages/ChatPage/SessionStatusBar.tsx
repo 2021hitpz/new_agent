@@ -1,4 +1,5 @@
 // SessionStatusBar —— 顶部状态栏
+// 包含签名元素：Agent Loop 状态机轨道指示器
 
 import { useState, useEffect } from 'react';
 import { Space, Tag, Tooltip, Button } from 'antd';
@@ -17,6 +18,60 @@ interface SessionStatusBarProps {
   lastError: string | null;
   currentRound: CurrentRoundStats;
   cumulative: CumulativeStats;
+}
+
+/* ============================================================
+ * 签名元素：Agent Loop 状态机轨道指示器
+ * 把 idle → running → waiting → running → idle 回环可视化
+ * 三节点水平轨道，当前节点高亮发光
+ * ============================================================ */
+function LoopIndicator({ status }: { status: SessionStatus }) {
+  const nodes: { key: SessionStatus; label: string }[] = [
+    { key: 'idle', label: 'idle' },
+    { key: 'running', label: 'running' },
+    { key: 'waiting', label: 'waiting' },
+  ];
+
+  // 当前激活节点索引
+  const activeIndex = nodes.findIndex((n) => n.key === status);
+
+  return (
+    <div className="loop-indicator" aria-label={`Agent Loop 状态: ${status}`}>
+      {nodes.map((node, i) => {
+        const isActive = i === activeIndex;
+        const isPassed = activeIndex > i;
+        const isWaitingActive = isActive && status === 'waiting';
+        const isRunningActive = isActive && status === 'running';
+
+        return (
+          <div key={node.key} style={{ display: 'flex', alignItems: 'center' }}>
+            <div
+              className={`loop-indicator__node ${
+                isWaitingActive ? 'loop-indicator__node--waiting' : ''
+              } ${isActive && !isWaitingActive ? 'loop-indicator__node--active' : ''}`}
+            >
+              <div
+                className={[
+                  'loop-indicator__dot',
+                  isActive && isWaitingActive ? 'loop-indicator__dot--waiting' : '',
+                  isActive && !isWaitingActive ? 'loop-indicator__dot--active' : '',
+                  isRunningActive ? 'loop-indicator__dot--running' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              />
+              <span className="loop-indicator__label">{node.label}</span>
+            </div>
+            {i < nodes.length - 1 && (
+              <div
+                className={`loop-indicator__line ${isPassed ? 'loop-indicator__line--passed' : ''}`}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function SessionStatusBar({
@@ -61,18 +116,21 @@ export default function SessionStatusBar({
         justifyContent: 'space-between',
         alignItems: 'center',
         padding: '8px 16px',
-        background: 'var(--ant-color-bg-container, #fff)',
-        borderBottom: '1px solid var(--ant-color-border, #f0f0f0)',
+        background: 'var(--surface)',
+        borderBottom: '1px solid var(--border)',
         minHeight: 48,
+        gap: 16,
+        flexWrap: 'wrap',
       }}
     >
       <Space>
         {sessionKey ? (
-          <code style={{ fontSize: 13 }}>{sessionKey}</code>
+          <code style={{ fontSize: 13, fontFamily: 'var(--font-mono)' }}>{sessionKey}</code>
         ) : (
-          <span style={{ color: '#999' }}>未选择会话</span>
+          <span className="text-muted">未选择会话</span>
         )}
-        <StatusBadge status={status} type="session" />
+        {/* 签名元素：Agent Loop 状态机轨道指示器 */}
+        <LoopIndicator status={status} />
       </Space>
 
       <Space size="middle">
@@ -85,7 +143,7 @@ export default function SessionStatusBar({
           </Tooltip>
         )}
 
-        {/* 当前轮指标 */}
+        {/* 当前轮指标 —— signal 色 */}
         {(isRunning || isDone) && (
           <Space size={4}>
             <Tag color={isRunning ? 'processing' : 'blue'}>

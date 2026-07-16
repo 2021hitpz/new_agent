@@ -41,7 +41,8 @@ export default function JsonViewer({ data, collapsed = false, copyable = true }:
           style={{
             margin: 0,
             padding: 8,
-            background: '#f5f5f5',
+            background: 'var(--elevated)',
+            border: '1px solid var(--border)',
             borderRadius: 4,
             fontSize: 12,
             overflow: 'auto',

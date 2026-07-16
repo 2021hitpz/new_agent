@@ -95,7 +95,7 @@ export default function MessageStream({
             {streamingText && (
               <div style={{ display: 'flex', margin: '12px 0' }}>
                 <div style={{ marginRight: 8, marginTop: 4 }}>
-                  <RobotOutlined style={{ color: '#52c41a', fontSize: 18 }} />
+                  <RobotOutlined style={{ color: 'var(--signal)', fontSize: 18 }} />
                 </div>
                 <div style={{ maxWidth: '80%' }}>
                   <MarkdownRenderer content={streamingText} />
@@ -105,7 +105,7 @@ export default function MessageStream({
                         display: 'inline-block',
                         width: 8,
                         height: 16,
-                        background: '#52c41a',
+                        background: 'var(--signal)',
                         marginLeft: 2,
                         animation: 'blink 1s infinite',
                         verticalAlign: 'text-bottom',
@@ -118,7 +118,7 @@ export default function MessageStream({
 
             {/* 等待工具结果时的提示 */}
             {sessionStatus === 'waiting' && !streamingText && (
-              <div style={{ textAlign: 'center', padding: 16, color: '#999' }}>
+              <div style={{ textAlign: 'center', padding: 16, color: 'var(--text-muted)' }}>
                 <Spin size="small" />
                 <span style={{ marginLeft: 8 }}>等待工具执行结果...</span>
               </div>

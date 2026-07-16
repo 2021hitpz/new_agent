@@ -115,7 +115,7 @@ export default function SessionsPage() {
             {record.name || <code style={{ fontSize: 12 }}>{record.key}</code>}
           </div>
           {record.name && (
-            <code style={{ fontSize: 11, color: '#999' }}>{record.key}</code>
+            <code style={{ fontSize: 11, color: 'var(--text-muted)' }}>{record.key}</code>
           )}
         </div>
       ),
@@ -264,7 +264,8 @@ export default function SessionsPage() {
                           style={{
                             marginBottom: 8,
                             padding: 8,
-                            background: '#f5f5f5',
+                            background: 'var(--elevated)',
+                            border: '1px solid var(--border)',
                             borderRadius: 4,
                           }}
                         >
@@ -277,7 +278,7 @@ export default function SessionsPage() {
                         </div>
                       ))
                     ) : (
-                      <p style={{ color: '#999' }}>暂无消息</p>
+                      <p style={{ color: 'var(--text-muted)' }}>暂无消息</p>
                     )}
                   </div>
                 ),

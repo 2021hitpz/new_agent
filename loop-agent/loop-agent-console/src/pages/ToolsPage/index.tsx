@@ -53,7 +53,7 @@ export default function ToolsPage() {
         <Space>
           <Tag color="purple">group</Tag>
           {group}
-          <span style={{ color: '#999', fontSize: 12 }}>({tools.length})</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>({tools.length})</span>
         </Space>
       ),
       children: tools.map((t) => ({
@@ -105,14 +105,14 @@ export default function ToolsPage() {
       title: '分组',
       dataIndex: 'group_key',
       width: 120,
-      render: (g: string | null) => g ? <Tag color="purple">{g}</Tag> : <span style={{ color: '#ccc' }}>-</span>,
+      render: (g: string | null) => g ? <Tag color="purple">{g}</Tag> : <span style={{ color: 'var(--text-muted)' }}>-</span>,
     },
     {
       title: '需要环境变量',
       dataIndex: 'required_env',
       width: 150,
       render: (envs: string[]) =>
-        envs.length > 0 ? envs.map((e) => <Tag key={e} color="orange">{e}</Tag>) : <span style={{ color: '#ccc' }}>-</span>,
+        envs.length > 0 ? envs.map((e) => <Tag key={e} color="orange">{e}</Tag>) : <span style={{ color: 'var(--text-muted)' }}>-</span>,
     },
     {
       title: '参数 Schema',

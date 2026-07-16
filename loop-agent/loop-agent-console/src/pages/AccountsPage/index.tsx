@@ -186,7 +186,7 @@ export default function AccountsPage() {
                 ]}
               />
             ) : (
-              <p style={{ color: '#999' }}>暂无环境变量</p>
+              <p style={{ color: 'var(--text-muted)' }}>暂无环境变量</p>
             )}
 
             {currentAccount.extra_config && (

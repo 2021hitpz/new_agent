@@ -34,16 +34,15 @@ export default function CodeBlock({ language, code }: CodeBlockProps) {
   };
 
   return (
-    <div style={{ position: 'relative', margin: '8px 0', borderRadius: 6, overflow: 'hidden' }}>
+    <div className="code-surface" style={{ position: 'relative', margin: '8px 0', overflow: 'hidden' }}>
       <div
+        className="code-header"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '4px 12px',
-          background: '#f0f0f0',
           fontSize: 12,
-          color: '#666',
         }}
       >
         <span>{lang}</span>

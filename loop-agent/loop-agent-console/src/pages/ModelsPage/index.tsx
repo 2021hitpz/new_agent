@@ -214,7 +214,7 @@ export default function ModelsPage() {
                   <Button
                     type="text"
                     size="small"
-                    icon={defaultProvider === name ? <StarFilled style={{ color: '#faad14' }} /> : <StarOutlined />}
+                    icon={defaultProvider === name ? <StarFilled style={{ color: 'var(--amber)' }} /> : <StarOutlined />}
                     disabled={defaultProvider === name}
                     onClick={() => handleSetDefault(name)}
                   />
@@ -230,27 +230,27 @@ export default function ModelsPage() {
             >
               <div style={{ fontSize: 13, lineHeight: 2 }}>
                 <div>
-                  <span style={{ color: '#999' }}>模型: </span>
+                  <span style={{ color: 'var(--text-muted)' }}>模型: </span>
                   <code>{prov.model || '-'}</code>
                 </div>
                 <div>
-                  <span style={{ color: '#999' }}>Base URL: </span>
+                  <span style={{ color: 'var(--text-muted)' }}>Base URL: </span>
                   <code style={{ fontSize: 12, wordBreak: 'break-all' }}>
                     {prov.base_url || '-'}
                   </code>
                 </div>
                 <div>
-                  <span style={{ color: '#999' }}>API Key: </span>
+                  <span style={{ color: 'var(--text-muted)' }}>API Key: </span>
                   <code>{prov.api_key ? prov.api_key.slice(0, 8) + '****' : '-'}</code>
                 </div>
                 {prov.auth_header && (
                   <div>
-                    <span style={{ color: '#999' }}>Auth Header: </span>
+                    <span style={{ color: 'var(--text-muted)' }}>Auth Header: </span>
                     <Tag color="cyan">{prov.auth_header}</Tag>
                   </div>
                 )}
                 <div>
-                  <span style={{ color: '#999' }}>Temperature: </span>
+                  <span style={{ color: 'var(--text-muted)' }}>Temperature: </span>
                   {prov.temperature ?? '-'}
                 </div>
               </div>
@@ -353,7 +353,8 @@ export default function ModelsPage() {
                     <p style={{ marginBottom: 0 }}>LLM 回复:</p>
                     <pre
                       style={{
-                        background: '#f5f5f5',
+                        background: 'var(--elevated)',
+                        border: '1px solid var(--border)',
                         padding: 12,
                         borderRadius: 6,
                         maxHeight: 300,
