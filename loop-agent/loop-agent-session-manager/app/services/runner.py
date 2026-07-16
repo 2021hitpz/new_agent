@@ -59,6 +59,8 @@ class RoundHandle:
     had_unavailable_tools: bool = False
     # 错误追踪
     error: str | None = None
+    # LLM 工具名(sanitized) → 原始 tool_name 映射，dispatch 时反查
+    tool_name_map: dict[str, str] = field(default_factory=dict)
 
 
 # ──────────────── 公开入口 ────────────────
@@ -168,7 +170,8 @@ async def _run_llm_round_inner(session_key: str) -> None:
     try:
         # 加载上下文
         system_prompt = await resolve_instructions(session_key)
-        tools, visible_names, _ = await build_tool_defs_for_session(session_key)
+        tools, visible_names, _, name_map = await build_tool_defs_for_session(session_key)
+        handle.tool_name_map = name_map
         history = await load_history(session_key)
 
         # 解析 LLM 配置
@@ -338,6 +341,7 @@ async def _process_tool_calls(handle: RoundHandle) -> None:
     for tc in handle.tool_calls:
         fn = tc.get("function", {})
         name = fn.get("name", "")
+        name = handle.tool_name_map.get(name, name)  # LLM 返回 sanitized name → 原始 tool_name
         args_str = fn.get("arguments", "{}")
         try:
             args = json.loads(args_str)
@@ -381,6 +385,7 @@ async def _process_tool_calls(handle: RoundHandle) -> None:
     for tc in actual_tool_calls:
         fn = tc.get("function", {})
         name = fn.get("name", "")
+        name = handle.tool_name_map.get(name, name)  # 反查原始 tool_name（dispatch 用）
         args_str = fn.get("arguments", "{}")
         try:
             args = json.loads(args_str)

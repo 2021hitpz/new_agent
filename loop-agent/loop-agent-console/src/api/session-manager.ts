@@ -54,6 +54,9 @@ export const SessionSMAPI = {
     smClient
       .get<{ pending: PendingMessage[] }>(`/sessions/${key}/pending`)
       .then((r) => r.data.pending),
+
+  resetCircuit: (key: string) =>
+    smClient.post<OkResponse>(`/sessions/${key}/reset-circuit`).then((r) => r.data),
 };
 
 // ==================== Health ====================

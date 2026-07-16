@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Splitter } from 'antd';
 import { useChatStore } from '../../stores/chatStore';
+import { useLlmStore } from '../../stores/llmStore';
+import { useSessionStore } from '../../stores/sessionStore';
 import { useSessionEvents } from '../../hooks/useSessionEvents';
 import SessionList from './SessionList';
 import MessageStream from './MessageStream';
@@ -36,13 +38,25 @@ export default function ChatPage() {
     setSession,
   } = useChatStore();
 
-  // 当路由参数变化时，同步到 store
+  const fetchSessionDetail = useSessionStore((s) => s.fetchSessionDetail);
+  const llmConfig = useLlmStore((s) => s.config);
+  const fetchLlmConfig = useLlmStore((s) => s.fetchConfig);
+
+  // 当路由参数变化时，同步到 store + 拉取 session 详情（供模型选择器读取）
   useEffect(() => {
     if (routeSessionKey && routeSessionKey !== sessionKey) {
       setSession(routeSessionKey);
       loadMessages();
+      fetchSessionDetail(routeSessionKey);
     }
-  }, [routeSessionKey, sessionKey, setSession, loadMessages]);
+  }, [routeSessionKey, sessionKey, setSession, loadMessages, fetchSessionDetail]);
+
+  // 拉取 LLM 配置（模型选择器数据源），仅拉一次
+  useEffect(() => {
+    if (!llmConfig) {
+      fetchLlmConfig();
+    }
+  }, [llmConfig, fetchLlmConfig]);
 
   const handleSelectSession = (key: string) => {
     navigate(`/chat/${key}`);

@@ -40,12 +40,25 @@ async def resolve_instructions(session_key: str) -> str:
     return "\n\n".join(parts)
 
 
+# LLM provider（OpenAI/Anthropic/Bedrock）要求 function name 匹配
+# ^[a-zA-Z0-9_-]{1,128}$。点号等分隔符需替换为下划线，如 memory.read → memory_read。
+_TOOL_NAME_INVALID_CHAR = re.compile(r"[^a-zA-Z0-9_-]")
+
+
+def _sanitize_tool_name(name: str) -> str:
+    """把工具名转为 LLM provider 接受的格式。"""
+    safe = _TOOL_NAME_INVALID_CHAR.sub("_", name)
+    return safe[:128] or "tool"
+
+
 async def build_tool_defs_for_session(
     session_key: str,
-) -> tuple[list[dict[str, Any]], list[str], dict[str, tuple[bool, int]]]:
+) -> tuple[list[dict[str, Any]], list[str], dict[str, tuple[bool, int]], dict[str, str]]:
     """构建 LLM 用的 tools 列表。
 
-    返回 (tools_json, visible_tool_names, expansion_state)。
+    返回 (tools, visible_tool_names, expansion_state, name_map)。
+    name_map: {sanitized_name: original_tool_name}，供 dispatch 时反查原始工具名
+    （DB 与 Tool Server 全程保留原始名，含点号；仅发给 LLM 的 name 做 sanitize）。
 
     流程：
     1. 查 session 的可用 tool_names（如果未设置，用全部 tool_registry）
@@ -86,21 +99,31 @@ async def build_tool_defs_for_session(
         rows = await crud.list_tool_registry_by_names(db, visible_names)
 
     tools: list[dict[str, Any]] = []
+    # sanitized_name → 原始 tool_name（dispatch 时反查）
+    name_map: dict[str, str] = {}
     for r in rows:
         params = json.loads(r.parameters_json) if r.parameters_json else {
             "type": "object"
         }
+        safe_name = _sanitize_tool_name(r.tool_name)
+        if safe_name not in name_map:
+            name_map[safe_name] = r.tool_name
+        elif name_map[safe_name] != r.tool_name:
+            logger.warning(
+                "工具名 sanitize 冲突: %r 与 %r 都映射到 %r",
+                name_map[safe_name], r.tool_name, safe_name,
+            )
         tools.append(
             {
                 "type": "function",
                 "function": {
-                    "name": r.tool_name,
+                    "name": safe_name,
                     "description": r.description or "",
                     "parameters": params,
                 },
             }
         )
-    return tools, visible_names, expansion_state
+    return tools, visible_names, expansion_state, name_map
 
 
 async def load_history(session_key: str) -> list[dict[str, Any]]:
@@ -191,6 +214,33 @@ def _resolve_env_vars(value: Any) -> Any:
     return value
 
 
+def _env_fallback_config() -> dict[str, Any]:
+    """环境变量 fallback 配置（无 yaml provider 时使用）。"""
+    return {
+        "provider": os.environ.get("LLM_PROVIDER", "openai"),
+        "api_key": os.environ.get("LLM_API_KEY", ""),
+        "base_url": os.environ.get(
+            "LLM_BASE_URL", "https://api.openai.com/v1"
+        ),
+        "model": os.environ.get("LLM_MODEL", "gpt-4o-mini"),
+    }
+
+
+def _pick_provider(
+    providers: dict[str, Any], name: str | None
+) -> dict[str, Any] | None:
+    """从 providers 字典选取 provider（未解析 env vars）。
+
+    优先级：name（若在 providers 中）> 第一个 provider > None（调用方做 env fallback）。
+    返回 provider 字段的浅拷贝，避免修改原始字典。
+    """
+    if name and name in providers:
+        return dict(providers[name])
+    if providers:
+        return dict(next(iter(providers.values())))
+    return None
+
+
 def _load_global_llm_config() -> dict[str, Any]:
     """加载 llm_config.yaml 的全局默认 provider 配置。
 
@@ -199,44 +249,58 @@ def _load_global_llm_config() -> dict[str, Any]:
     cfg = load_config("llm_config.yaml", env_var="LLM_CONFIG_FILE")
     providers = cfg.get("providers", {}) or {}
     default_name = cfg.get("default", os.environ.get("LLM_DEFAULT_PROVIDER", "default"))
-    if default_name and default_name in providers:
-        base = dict(providers[default_name])
-    elif providers:
-        base = dict(next(iter(providers.values())))
-    else:
-        # fallback 到环境变量
-        base = {
-            "provider": os.environ.get("LLM_PROVIDER", "openai"),
-            "api_key": os.environ.get("LLM_API_KEY", ""),
-            "base_url": os.environ.get(
-                "LLM_BASE_URL", "https://api.openai.com/v1"
-            ),
-            "model": os.environ.get("LLM_MODEL", "gpt-4o-mini"),
-        }
+    base = _pick_provider(providers, default_name)
+    if base is None:
+        base = _env_fallback_config()
     return _resolve_env_vars(base)
 
 
 async def resolve_llm_config(session_key: str) -> dict[str, Any]:
     """解析 session 的 LLM 配置。
 
-    优先级：session.model_config_json（JSON 解析后与全局合并）>
-            llm_config.yaml 的 default provider > 环境变量 fallback。
+    优先级：session.model_config_json > llm_config.yaml default provider > 环境变量 fallback。
 
-    session 配置与全局合并时 session 优先（浅合并，不递归）。
+    session 配置支持两种形式：
+    1. {"provider_name": "haiku4.5"} —— 引用 yaml providers 中的某个 provider（推荐，
+       避免在 session 中存脱敏 api_key 后丢失真实 key）。
+    2. 完整字段（如 {"model": "...", "temperature": 0.3}）—— 与 base 浅合并覆盖。
+
+    若 session 配置含 provider_name 且在 yaml providers 中找到，则以该 provider 为 base，
+    再用 session 其余字段浅合并覆盖。provider_name 本身不写入最终配置。最后统一解析 ${ENV_VAR}。
     """
-    base = _load_global_llm_config()
+    cfg = load_config("llm_config.yaml", env_var="LLM_CONFIG_FILE")
+    providers = cfg.get("providers", {}) or {}
+    default_name = cfg.get("default", os.environ.get("LLM_DEFAULT_PROVIDER", "default"))
+
     async with db_session() as db:
         session = await crud.get_session(db, session_key)
+
+    session_cfg: dict[str, Any] | None = None
     if session and session.model_config_json:
         try:
-            session_cfg = json.loads(session.model_config_json)
-            if isinstance(session_cfg, dict):
-                merged = dict(base)
-                merged.update(session_cfg)
-                return _resolve_env_vars(merged)
+            parsed = json.loads(session.model_config_json)
+            if isinstance(parsed, dict):
+                session_cfg = parsed
         except json.JSONDecodeError:
             logger.warning(
                 "session %s 的 model_config_json 解析失败，使用全局配置",
                 session_key,
             )
-    return base
+
+    # 选 base：session 指定 provider_name 优先，否则走 default/first/env fallback
+    provider_name = session_cfg.get("provider_name") if session_cfg else None
+    if isinstance(provider_name, str) and provider_name in providers:
+        base = dict(providers[provider_name])
+    else:
+        base = _pick_provider(providers, default_name)
+        if base is None:
+            base = _env_fallback_config()
+
+    if session_cfg:
+        merged = dict(base)
+        for k, v in session_cfg.items():
+            if k == "provider_name":
+                continue
+            merged[k] = v
+        return _resolve_env_vars(merged)
+    return _resolve_env_vars(base)

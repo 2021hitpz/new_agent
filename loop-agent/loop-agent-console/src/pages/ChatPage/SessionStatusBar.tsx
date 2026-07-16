@@ -2,10 +2,13 @@
 // 包含签名元素：Agent Loop 状态机轨道指示器
 
 import { useState, useEffect } from 'react';
-import { Space, Tag, Tooltip, Button } from 'antd';
+import { Space, Tag, Tooltip, Button, Select } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import StatusBadge from '../../components/StatusBadge';
 import { useChatStore } from '../../stores/chatStore';
+import { useLlmStore } from '../../stores/llmStore';
+import { useSessionStore } from '../../stores/sessionStore';
+import { SessionSMAPI } from '../../api/session-manager';
 import type { SessionStatus, SseState, TokenUsage } from '../../types/common';
 import type { CurrentRoundStats, CumulativeStats } from '../../stores/chatStore';
 
@@ -84,7 +87,11 @@ export default function SessionStatusBar({
   cumulative,
 }: SessionStatusBarProps) {
   const triggerReconnect = useChatStore((s) => s.triggerReconnect);
+  const llmConfig = useLlmStore((s) => s.config);
+  const currentSessionAM = useSessionStore((s) => s.currentSessionAM);
+  const updateSessionConfig = useSessionStore((s) => s.updateSessionConfig);
   const [now, setNow] = useState(Date.now());
+  const [switching, setSwitching] = useState(false);
 
   // running 时每 500ms 刷新 now，确保耗时/速度持续更新
   useEffect(() => {
@@ -109,6 +116,28 @@ export default function SessionStatusBar({
       ? Math.round((cumulative.totalCompletionTokens / cumulative.totalDurationMs) * 1000)
       : 0;
 
+  // 模型选择器数据源
+  const providerNames = llmConfig ? Object.keys(llmConfig.providers) : [];
+  const currentProvider =
+    (currentSessionAM?.model_config?.provider_name as string | undefined) ??
+    llmConfig?.default ??
+    '';
+
+  const handleSwitchModel = async (name: string) => {
+    if (!sessionKey) return;
+    setSwitching(true);
+    try {
+      await updateSessionConfig(sessionKey, {
+        model_settings: { provider_name: name },
+      });
+      await SessionSMAPI.resetCircuit(sessionKey);
+    } catch {
+      // 切换失败：忽略，用户可重试
+    } finally {
+      setSwitching(false);
+    }
+  };
+
   return (
     <div
       style={{
@@ -128,6 +157,20 @@ export default function SessionStatusBar({
           <code style={{ fontSize: 13, fontFamily: 'var(--font-mono)' }}>{sessionKey}</code>
         ) : (
           <span className="text-muted">未选择会话</span>
+        )}
+        {sessionKey && providerNames.length > 0 && (
+          <Select
+            size="small"
+            style={{ minWidth: 160 }}
+            value={currentProvider || undefined}
+            loading={switching}
+            disabled={switching}
+            onChange={handleSwitchModel}
+            options={providerNames.map((name) => ({
+              label: name === llmConfig?.default ? `${name} (默认)` : name,
+              value: name,
+            }))}
+          />
         )}
         {/* 签名元素：Agent Loop 状态机轨道指示器 */}
         <LoopIndicator status={status} />

@@ -195,3 +195,129 @@ async def test_no_session_uses_global(setup_db_with_session, monkeypatch, tmp_pa
     cfg = await resolve_llm_config("test-session")
     assert cfg["model"] == "gpt-global"
     assert cfg["provider"] == "openai"
+
+
+@pytest.mark.asyncio
+async def test_session_provider_name_reference(setup_db_with_session, monkeypatch, tmp_path):
+    """session.model_config_json 存 {"provider_name": "haiku4.5"} 时引用 yaml provider。
+
+    避免在 session 中存脱敏 api_key 后丢失真实 key —— provider_name 引用让后端从 yaml 取真实配置。
+    """
+    yaml_file = tmp_path / "llm_config.yaml"
+    yaml_file.write_text(
+        yaml.dump(
+            {
+                "default": "global",
+                "providers": {
+                    "global": {
+                        "provider": "openai",
+                        "api_key": "global-key",
+                        "base_url": "https://api.global.com/v1",
+                        "model": "gpt-global",
+                    },
+                    "haiku4.5": {
+                        "provider": "anthropic",
+                        "api_key": "haiku-real-key",
+                        "base_url": "https://api.anthropic.com/v1",
+                        "model": "claude-haiku-4.5",
+                    },
+                },
+            }
+        )
+    )
+    monkeypatch.setenv("LLM_CONFIG_FILE", str(yaml_file))
+
+    async with db_session() as db:
+        await crud.update_session_config(
+            db,
+            "test-session",
+            model_config={"provider_name": "haiku4.5"},
+        )
+
+    from app.services.context_loader import resolve_llm_config
+
+    cfg = await resolve_llm_config("test-session")
+    # 引用 haiku4.5 的完整字段
+    assert cfg["provider"] == "anthropic"
+    assert cfg["api_key"] == "haiku-real-key"
+    assert cfg["base_url"] == "https://api.anthropic.com/v1"
+    assert cfg["model"] == "claude-haiku-4.5"
+    # provider_name 不应残留在最终配置中
+    assert "provider_name" not in cfg
+
+
+@pytest.mark.asyncio
+async def test_session_provider_name_with_override(
+    setup_db_with_session, monkeypatch, tmp_path
+):
+    """provider_name 引用 + 额外字段浅合并覆盖 base。"""
+    yaml_file = tmp_path / "llm_config.yaml"
+    yaml_file.write_text(
+        yaml.dump(
+            {
+                "default": "global",
+                "providers": {
+                    "global": {"provider": "openai", "api_key": "global-key"},
+                    "haiku4.5": {
+                        "provider": "anthropic",
+                        "api_key": "haiku-real-key",
+                        "model": "claude-haiku-4.5",
+                    },
+                },
+            }
+        )
+    )
+    monkeypatch.setenv("LLM_CONFIG_FILE", str(yaml_file))
+
+    async with db_session() as db:
+        await crud.update_session_config(
+            db,
+            "test-session",
+            model_config={"provider_name": "haiku4.5", "temperature": 0.7},
+        )
+
+    from app.services.context_loader import resolve_llm_config
+
+    cfg = await resolve_llm_config("test-session")
+    assert cfg["provider"] == "anthropic"
+    assert cfg["api_key"] == "haiku-real-key"
+    assert cfg["model"] == "claude-haiku-4.5"
+    # session 额外字段覆盖
+    assert cfg["temperature"] == 0.7
+
+
+@pytest.mark.asyncio
+async def test_session_provider_name_not_found_falls_back(
+    setup_db_with_session, monkeypatch, tmp_path
+):
+    """provider_name 指向不存在的 provider 时回退到 default。"""
+    yaml_file = tmp_path / "llm_config.yaml"
+    yaml_file.write_text(
+        yaml.dump(
+            {
+                "default": "global",
+                "providers": {
+                    "global": {
+                        "provider": "openai",
+                        "api_key": "global-key",
+                        "model": "gpt-global",
+                    }
+                },
+            }
+        )
+    )
+    monkeypatch.setenv("LLM_CONFIG_FILE", str(yaml_file))
+
+    async with db_session() as db:
+        await crud.update_session_config(
+            db,
+            "test-session",
+            model_config={"provider_name": "nonexistent"},
+        )
+
+    from app.services.context_loader import resolve_llm_config
+
+    cfg = await resolve_llm_config("test-session")
+    # 回退到 default
+    assert cfg["model"] == "gpt-global"
+    assert cfg["api_key"] == "global-key"

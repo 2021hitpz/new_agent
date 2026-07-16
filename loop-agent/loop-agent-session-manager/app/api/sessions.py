@@ -92,6 +92,18 @@ async def list_pending(key: str) -> dict:
     }
 
 
+@router.post("/sessions/{key}/reset-circuit")
+async def reset_session_circuit(key: str) -> dict:
+    """重置 session 的熔断器。
+
+    切换模型后调用，让新 provider 立即生效（无需等 30s 半开）。
+    """
+    from een.sdk.harness.resilience import reset_circuit
+
+    reset_circuit(key)
+    return {"ok": True}
+
+
 @router.get("/sessions/{key}/traces")
 async def list_traces(key: str, limit: int = 100) -> dict:
     """列出 session 的所有 trace（用于 eval 和 replay）。"""
