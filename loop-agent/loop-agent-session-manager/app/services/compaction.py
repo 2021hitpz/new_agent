@@ -5,13 +5,13 @@ import json
 import logging
 from typing import Any
 
+from een.sdk.db import crud
 from een.sdk.db.engine import db_session
-from een.sdk.db import crud, models
 from een.sdk.llm.base import LLMRequest
 from een.sdk.llm.factory import create_provider_from_config
 from een.sdk.redis_client.client import get_redis
 
-from .context_loader import load_history, estimate_tokens
+from .context_loader import estimate_tokens, load_history
 
 logger = logging.getLogger(__name__)
 

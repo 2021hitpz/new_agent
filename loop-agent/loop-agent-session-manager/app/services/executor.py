@@ -6,11 +6,16 @@ import uuid
 from typing import Any
 
 import httpx
-
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
-from een.sdk.redis_client.client import get_redis
 from een.sdk.agents.state import state
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from een.sdk.harness import ToolDispatchContext, fire_hooks
+from een.sdk.redis_client.client import get_redis
+from tenacity import (
+    retry,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -62,31 +67,61 @@ async def dispatch_tool(
         "X-Run-Id": run_id,
     }
 
+    # Hook: tool_dispatch（在 _fire 前触发，确保每个工具调用只 fire 一次）
+    await fire_hooks(
+        "tool_dispatch",
+        ToolDispatchContext(
+            session_key=session_key,
+            run_id=run_id,
+            tool_name=tool_name,
+            arguments=arguments,
+            call_id=call_id,
+            server_url=server_url,
+            payload=payload,
+            headers=headers,
+        ),
+    )
+
     async def _fire() -> None:
-        try:
+        """带重试的 HTTP 工具调用。重试耗尽后入队死信。"""
+
+        @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=30))
+        async def _post_invoke() -> httpx.Response:
             client = state.http_client or httpx.AsyncClient(timeout=120.0)
             resp = await client.post(
                 invoke_url, json=payload, headers=headers, timeout=120.0
             )
             if resp.status_code >= 400:
-                logger.error(
-                    "POST /tools/invoke 失败 tool=%s status=%s body=%s",
-                    tool_name, resp.status_code, resp.text[:300],
+                raise RuntimeError(
+                    f"invoke {tool_name} HTTP {resp.status_code}: {resp.text[:200]}"
                 )
-                # 立即回 error tool-result
-                from .runner import _post_tool_result_inline
-                await _post_tool_result_inline(
-                    session_key, call_id, run_id,
-                    f"[invoke {tool_name} HTTP {resp.status_code}: {resp.text[:200]}]",
-                    is_error=True,
-                )
+            return resp
+
+        try:
+            await _post_invoke()
         except Exception as e:
-            logger.exception("dispatch_tool 异常 tool=%s: %s", tool_name, e)
+            logger.exception("dispatch_tool 重试耗尽 tool=%s: %s", tool_name, e)
             from .runner import _post_tool_result_inline
+
             await _post_tool_result_inline(
-                session_key, call_id, run_id,
-                f"[dispatch {tool_name} error: {e}]", is_error=True,
+                session_key,
+                call_id,
+                run_id,
+                f"[dispatch {tool_name} error after retries: {e}]",
+                is_error=True,
             )
+            # 入队死信
+            try:
+                async with db_session() as db:
+                    await crud.enqueue_dead_letter(
+                        db,
+                        session_key=session_key,
+                        tool_name=tool_name,
+                        call_id=call_id,
+                        error=str(e),
+                    )
+            except Exception:
+                logger.exception("入队死信失败 tool=%s", tool_name)
 
     import asyncio
 

@@ -11,12 +11,9 @@
 """
 from __future__ import annotations
 
-from typing import Sequence
-
 from ..db.crud import list_expansions, upsert_expansion
 from ..db.engine import db_session
-from .tool import get_tool_groups, get_tool_entry
-
+from .tool import get_tool_entry, get_tool_groups
 
 DEFAULT_EXPAND_ROUNDS = 5
 

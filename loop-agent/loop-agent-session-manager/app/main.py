@@ -5,16 +5,24 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+from een.sdk.agents.state import close_state, init_state
+from een.sdk.db.engine import init_db
+from een.sdk.harness.resilience import install_resilience_hooks
+from een.sdk.observability import (
+    add_observability_endpoints,
+    install_metrics_hooks,
+    setup_json_logging,
+)
+from een.sdk.redis_client.client import init_redis
+from een.sdk.security import AuthMiddleware, install_audit_hooks
 from fastapi import FastAPI
 
-from een.sdk.db.engine import init_db
-from een.sdk.redis_client.client import init_redis
-from een.sdk.agents.state import init_state, close_state
-from .api import chat, sessions, llm_config
+from .api import chat, eval, llm_config, sessions
 from .config import config
 from .services.tool_timeout import run_timeout_daemon
+from .services.trace_recorder import install_trace_recorder
 
-logging.basicConfig(level=logging.INFO)
+setup_json_logging("session-manager")
 logger = logging.getLogger(__name__)
 
 
@@ -34,6 +42,14 @@ async def lifespan(app: FastAPI):
             stuck_threshold=config.stuck_threshold,
         )
     )
+    # 安装 trace recorder（通过 hook 自动录制每轮 LLM 交互）
+    install_trace_recorder()
+    # 安装 Prometheus 指标采集 hook
+    install_metrics_hooks()
+    # 安装熔断器 hook
+    install_resilience_hooks()
+    # 安装审计日志 hook
+    install_audit_hooks()
     logger.info("Session Manager 启动完成")
     yield
     daemon_task.cancel()
@@ -54,6 +70,9 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(sessions.router)
     app.include_router(llm_config.router)
+    app.include_router(eval.router)
+    add_observability_endpoints(app)
+    app.add_middleware(AuthMiddleware)
 
     @app.get("/health")
     async def health() -> dict:

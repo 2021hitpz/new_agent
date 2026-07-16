@@ -3,15 +3,13 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Request
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
-from een.sdk.redis_client.client import get_redis
-
-from ..services.runner import launch_llm_round, _handle_tool_result
 from ..services.pending import enqueue_pending
+from ..services.runner import _handle_tool_result, launch_llm_round
 
 logger = logging.getLogger(__name__)
 

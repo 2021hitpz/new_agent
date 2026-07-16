@@ -1,7 +1,8 @@
 """read 工具：读取文件内容（通过 Worker）。"""
 from __future__ import annotations
 
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_session
+from een.sdk.agents import ToolParams, ToolResult, resolve_session, session_key, tool
+
 from ..worker_client import call_worker_fs_read
 
 

@@ -17,11 +17,10 @@
 from __future__ import annotations
 
 import inspect
-import typing
-from typing import Any, Callable, Awaitable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from .models import ToolEntry, ToolParams, ToolResult
-
 
 _tool_registry: dict[str, ToolEntry] = {}
 _tool_groups: dict[str, list[str]] = {}  # group_name → [child_tool_names]

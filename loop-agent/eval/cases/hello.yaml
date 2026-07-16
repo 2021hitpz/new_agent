@@ -1,0 +1,8 @@
+# Eval case: 简单问候
+# 引用一个已录制的 session_key，断言 Agent 回复了预期文本
+name: hello-world
+description: 测试 Agent 能正确回复问候
+session_key: demo-hello-session
+expected_text_contains:
+  - 你好
+max_rounds: 3

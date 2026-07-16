@@ -10,7 +10,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..db.crud import get_session_env_vars, get_session
+from ..db.crud import get_session, get_session_env_vars
 from ..db.engine import db_session
 
 

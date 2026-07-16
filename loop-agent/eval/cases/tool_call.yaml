@@ -1,0 +1,8 @@
+# Eval case: 工具调用
+# 断言 Agent 在会话中调用了预期的工具
+name: tool-usage
+description: 测试 Agent 调用了 memory.read 工具
+session_key: demo-tool-session
+expected_tool_calls:
+  - memory.read
+max_rounds: 5

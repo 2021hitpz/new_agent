@@ -10,17 +10,18 @@ import asyncio
 import logging
 
 from een.sdk.agents import (
-    tool,
+    BackgroundHandle,
     ToolParams,
     ToolResult,
-    session_key,
     resolve_session,
+    session_key,
     spawn_background_task,
-    BackgroundHandle,
+    tool,
 )
+
 from ...worker_client import (
-    call_worker_process_start,
     call_worker_process_output,
+    call_worker_process_start,
 )
 
 logger = logging.getLogger(__name__)

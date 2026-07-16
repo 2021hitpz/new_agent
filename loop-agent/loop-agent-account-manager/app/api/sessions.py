@@ -5,11 +5,11 @@ import json
 import secrets
 from typing import Any
 
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
 from ..services.cascade import cascade_account_env_to_session
 
 router = APIRouter(prefix="/api/v1")
@@ -43,7 +43,7 @@ async def create_session(body: CreateSessionReq) -> dict:
             raise HTTPException(status_code=404, detail="账号不存在")
         worker_url = body.worker_url or acc.default_worker_url
         key = _gen_key()
-        session = await crud.create_session(
+        _session = await crud.create_session(
             db,
             key=key,
             account_id=body.account_id,
@@ -149,7 +149,7 @@ async def fork_session(key: str) -> dict:
         s = await crud.get_session(db, key)
         if s is None:
             raise HTTPException(status_code=404, detail="session 不存在")
-        new_session = await crud.create_session(
+        _new_session = await crud.create_session(
             db,
             key=new_key,
             account_id=s.account_id,

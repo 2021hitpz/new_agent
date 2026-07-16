@@ -3,20 +3,22 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
 from pathlib import Path
 from typing import Any
 
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
 from een.sdk.agents.expansion import expander
-from een.sdk.agents.tool import get_tool_entry, get_tool_groups
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from een.utils.config import load_config
 
 logger = logging.getLogger(__name__)
 
 # ──────────────── 基础系统提示词（从文件读取，始终注入）────────────────
 
 _BASE_SYSTEM_PROMPT_PATH = Path(__file__).parent.parent / "base_system_prompt.md"
-with open(_BASE_SYSTEM_PROMPT_PATH, "r", encoding="utf-8") as _f:
+with open(_BASE_SYSTEM_PROMPT_PATH, encoding="utf-8") as _f:
     _BASE_SYSTEM_PROMPT = _f.read()
 
 
@@ -152,3 +154,75 @@ def estimate_tokens(messages: list[dict[str, Any]]) -> int:
         if m.get("tool_calls"):
             total += len(json.dumps(m["tool_calls"])) // 4
     return total
+
+
+# ──────────────── LLM 配置解析 ────────────────
+
+_ENV_PATTERN = re.compile(r"\$\{(\w+)\}")
+
+
+def _resolve_env_vars(value: Any) -> Any:
+    """递归解析 config 中的 ${ENV_VAR} 引用。
+
+    从环境变量读取值替换占位符。环境变量不存在时保留原占位符。
+    """
+    if isinstance(value, str):
+        return _ENV_PATTERN.sub(
+            lambda m: os.environ.get(m.group(1), m.group(0)), value
+        )
+    if isinstance(value, dict):
+        return {k: _resolve_env_vars(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_resolve_env_vars(v) for v in value]
+    return value
+
+
+def _load_global_llm_config() -> dict[str, Any]:
+    """加载 llm_config.yaml 的全局默认 provider 配置。
+
+    优先级：llm_config.yaml 的 default 指向的 provider > 第一个 provider > 环境变量 fallback。
+    """
+    cfg = load_config("llm_config.yaml", env_var="LLM_CONFIG_FILE")
+    providers = cfg.get("providers", {}) or {}
+    default_name = cfg.get("default", os.environ.get("LLM_DEFAULT_PROVIDER", "default"))
+    if default_name and default_name in providers:
+        base = dict(providers[default_name])
+    elif providers:
+        base = dict(next(iter(providers.values())))
+    else:
+        # fallback 到环境变量
+        base = {
+            "provider": os.environ.get("LLM_PROVIDER", "openai"),
+            "api_key": os.environ.get("LLM_API_KEY", ""),
+            "base_url": os.environ.get(
+                "LLM_BASE_URL", "https://api.openai.com/v1"
+            ),
+            "model": os.environ.get("LLM_MODEL", "gpt-4o-mini"),
+        }
+    return _resolve_env_vars(base)
+
+
+async def resolve_llm_config(session_key: str) -> dict[str, Any]:
+    """解析 session 的 LLM 配置。
+
+    优先级：session.model_config_json（JSON 解析后与全局合并）>
+            llm_config.yaml 的 default provider > 环境变量 fallback。
+
+    session 配置与全局合并时 session 优先（浅合并，不递归）。
+    """
+    base = _load_global_llm_config()
+    async with db_session() as db:
+        session = await crud.get_session(db, session_key)
+    if session and session.model_config_json:
+        try:
+            session_cfg = json.loads(session.model_config_json)
+            if isinstance(session_cfg, dict):
+                merged = dict(base)
+                merged.update(session_cfg)
+                return _resolve_env_vars(merged)
+        except json.JSONDecodeError:
+            logger.warning(
+                "session %s 的 model_config_json 解析失败，使用全局配置",
+                session_key,
+            )
+    return base

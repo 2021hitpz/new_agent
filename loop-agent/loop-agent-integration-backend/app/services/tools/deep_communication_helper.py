@@ -1,7 +1,7 @@
 """deep-communication-helper 工具：获取沟通工作流指南。"""
 from __future__ import annotations
 
-from een.sdk.agents import tool, ToolParams, ToolResult
+from een.sdk.agents import ToolParams, ToolResult, tool
 
 
 class HelperParams(ToolParams):

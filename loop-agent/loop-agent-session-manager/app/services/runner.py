@@ -18,27 +18,31 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-import httpx
-
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
-from een.sdk.redis_client.client import get_redis
 from een.sdk.agents.expansion import expander
-from een.sdk.agents.state import state
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from een.sdk.harness import (
+    LLMRequestContext,
+    LLMStreamEvent,
+    RoundEndContext,
+    RoundStartContext,
+    fire_hooks,
+)
 from een.sdk.llm.base import LLMRequest
 from een.sdk.llm.factory import create_provider_from_config
-from een.utils.config import load_config
+from een.sdk.redis_client.client import get_redis
 
+from ..config import config
+from .compaction import maybe_compact
 from .context_loader import (
-    resolve_instructions,
     build_tool_defs_for_session,
-    load_history,
     estimate_tokens,
+    load_history,
+    resolve_instructions,
+    resolve_llm_config,
 )
 from .executor import dispatch_tool
-from .pending import enqueue_pending, drain_all_pending
-from .compaction import maybe_compact
-from ..config import config
+from .pending import drain_all_pending, enqueue_pending
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +75,20 @@ async def launch_llm_round(
         True 表示成功启动了一轮；False 表示因 busy 或无 pending 未启动。
     """
     rc = get_redis()
+    # 0. 检查熔断器
+    from een.sdk.harness.resilience import is_circuit_open
+
+    if is_circuit_open(session_key):
+        logger.warning("session %s 熔断器打开，跳过本轮", session_key)
+        await rc.publish_event(
+            session_key,
+            {
+                "type": "error",
+                "error": "circuit breaker open: too many consecutive failures",
+                "run_id": "",
+            },
+        )
+        return False
     # 1. 获取分布式锁
     if not await rc.try_acquire_session(session_key, ttl_seconds=300):
         logger.debug("session %s busy，跳过本轮", session_key)
@@ -114,7 +132,7 @@ async def launch_llm_round(
         # 5. 处理 compact pending（在 LLM 调用前先压缩）
         has_compact = any(p.source == "compact" for p in pending)
         if has_compact:
-            llm_cfg = _resolve_llm_config(session_key)
+            llm_cfg = await resolve_llm_config(session_key)
             await maybe_compact(
                 session_key, llm_cfg, threshold=config.compaction_threshold
             )
@@ -138,6 +156,15 @@ async def _run_llm_round_inner(session_key: str) -> None:
     rc = get_redis()
     run_id = uuid.uuid4().hex
     handle = RoundHandle(session_key=session_key, run_id=run_id)
+    # Hook: round_start
+    await fire_hooks(
+        "round_start",
+        RoundStartContext(
+            session_key=session_key,
+            run_id=run_id,
+            started_at=int(time.time() * 1000),
+        ),
+    )
     try:
         # 加载上下文
         system_prompt = await resolve_instructions(session_key)
@@ -145,7 +172,7 @@ async def _run_llm_round_inner(session_key: str) -> None:
         history = await load_history(session_key)
 
         # 解析 LLM 配置
-        llm_cfg = _resolve_llm_config(session_key)
+        llm_cfg = await resolve_llm_config(session_key)
         provider = create_provider_from_config(llm_cfg)
 
         req = LLMRequest(
@@ -155,6 +182,17 @@ async def _run_llm_round_inner(session_key: str) -> None:
             system=system_prompt or None,
             temperature=llm_cfg.get("temperature", 0.7),
         )
+        # Hook: llm_request（可改写 request）
+        llm_ctx = await fire_hooks(
+            "llm_request",
+            LLMRequestContext(
+                session_key=session_key,
+                run_id=run_id,
+                request=req,
+                llm_config=llm_cfg,
+            ),
+        )
+        req = llm_ctx.request
         # 通知前端开始
         started_at = int(time.time() * 1000)
         await rc.publish_event(
@@ -166,8 +204,20 @@ async def _run_llm_round_inner(session_key: str) -> None:
                 "started_at": started_at,
             },
         )
+        # round_end hook 需要的累积值
+        round_duration_ms = 0
+        round_usage: dict[str, int] | None = None
         # 调用 LLM 流式
         async for ev in provider.stream(req):
+            # Hook: llm_stream
+            await fire_hooks(
+                "llm_stream",
+                LLMStreamEvent(
+                    session_key=session_key,
+                    run_id=run_id,
+                    event=ev,
+                ),
+            )
             if ev.type == "text_delta" and ev.content:
                 handle.assistant_text += ev.content
                 await rc.publish_event(
@@ -199,6 +249,8 @@ async def _run_llm_round_inner(session_key: str) -> None:
                 break
             elif ev.type == "done":
                 duration_ms = int(time.time() * 1000) - started_at
+                round_duration_ms = duration_ms
+                round_usage = ev.usage
                 if ev.usage:
                     await rc.publish_event(
                         session_key,
@@ -242,6 +294,20 @@ async def _run_llm_round_inner(session_key: str) -> None:
             )
         # 处理 tool_calls（包含 group 展开）
         await _process_tool_calls(handle)
+        # Hook: round_end
+        await fire_hooks(
+            "round_end",
+            RoundEndContext(
+                session_key=session_key,
+                run_id=run_id,
+                assistant_text=handle.assistant_text,
+                tool_calls=handle.tool_calls,
+                error=handle.error,
+                duration_ms=round_duration_ms,
+                usage=round_usage,
+                llm_config=llm_cfg,
+            ),
+        )
         # 收尾
         await _finish_or_drain(handle)
     except Exception as e:
@@ -378,35 +444,6 @@ async def _finish_or_drain(handle: RoundHandle) -> None:
 
 
 # ──────────────── 辅助 ────────────────
-def _resolve_llm_config(session_key: str) -> dict[str, Any]:
-    """解析 session 的 LLM 配置。
-
-    优先级：session.model_config_json > config.llm_config_file > 默认
-    """
-    # 1. 全局配置
-    cfg = load_config("llm_config.yaml", env_var="LLM_CONFIG_FILE")
-    providers = cfg.get("providers", {}) or {}
-    default_name = cfg.get("default", config.default_provider)
-    base = providers.get(default_name) or next(iter(providers.values()), {})
-    if not base:
-        # fallback 到环境变量
-        base = {
-            "provider": os_environ("LLM_PROVIDER", "openai"),
-            "api_key": os_environ("LLM_API_KEY", ""),
-            "base_url": os_environ("LLM_BASE_URL", "https://api.openai.com/v1"),
-            "model": os_environ("LLM_MODEL", "gpt-4o-mini"),
-        }
-    # 同步加载 session 的 model_config（如果存在）
-    # 注意：这里用同步读取会有点慢，但简化处理。理想是用 async。
-    return base
-
-
-def os_environ(key: str, default: str = "") -> str:
-    import os
-
-    return os.environ.get(key, default)
-
-
 async def _post_tool_result_inline(
     session_key: str,
     call_id: str,
@@ -447,7 +484,7 @@ async def _handle_tool_result(
     # 2. INSERT message (role=tool)
     # 取 call_id 对应的 tool_call_id（从 batch_meta hash）
     meta_key = f"batch_meta:{session_key}:{run_id}"
-    tool_name = await rc.raw.hget(meta_key, call_id)
+    _tool_name = await rc.raw.hget(meta_key, call_id)
     tool_call_id = call_id  # 简化：call_id 即作为 tool_call_id
     async with db_session() as db:
         await crud.add_message(

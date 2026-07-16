@@ -10,12 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from een.sdk.redis_client.client import get_redis
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-
-from een.sdk.db.engine import db_session
-from een.sdk.db import crud
-from een.sdk.redis_client.client import get_redis
 
 router = APIRouter(prefix="/api/v1")
 

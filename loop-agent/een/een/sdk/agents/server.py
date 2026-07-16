@@ -12,25 +12,22 @@
 """
 from __future__ import annotations
 
-import asyncio
 import importlib
-import json
-import pkgutil
 import logging
+import pkgutil
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
+from .background import spawn_normal_task
 from .context import (
     SessionRequestContext,
-    set_request_context,
     reset_request_context,
+    set_request_context,
 )
-from .models import ToolEntry, ToolResult
-from .state import state
+from .models import ToolEntry
 from .tool import get_registered_tools, get_tool_groups
-from .background import spawn_normal_task
 
 logger = logging.getLogger(__name__)
 

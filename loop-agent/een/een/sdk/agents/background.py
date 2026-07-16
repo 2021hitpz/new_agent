@@ -9,18 +9,18 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import uuid
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import httpx
 
+from ..db.crud import insert_background_task, update_background_task
+from ..db.engine import db_session
 from .context import get_request_context
 from .models import ToolResult
 from .state import state
-from ..db.crud import insert_background_task, update_background_task
-from ..db.engine import db_session
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ def spawn_normal_task(
 
 
 def spawn_background_task(
-    poll_coro_factory: Callable[["BackgroundHandle"], Awaitable[ToolResult | None]],
+    poll_coro_factory: Callable[[BackgroundHandle], Awaitable[ToolResult | None]],
     *,
     tool_name: str,
     timeout: float = 420.0,
@@ -159,7 +159,7 @@ def spawn_background_task(
                 poll_coro_factory(handle), timeout=timeout
             )
             status = "completed"
-        except asyncio.TimeoutError:
+        except TimeoutError:
             status = "failed"
             final = ToolResult(
                 content=f"[background task {tool_name} 超时({timeout}s)]",

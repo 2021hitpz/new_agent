@@ -1,10 +1,8 @@
 """环境变量级联：account_env_vars → session_env_vars。"""
 from __future__ import annotations
 
-from typing import Any
-
-from een.sdk.db.engine import db_session
 from een.sdk.db import crud
+from een.sdk.db.engine import db_session
 
 
 async def cascade_env_to_sessions(

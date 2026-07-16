@@ -15,7 +15,7 @@ SM_URL ?= http://127.0.0.1:$(SM_PORT)
 
 CONSOLE_DIR ?= loop-agent-console
 
-.PHONY: help venv install dev dev-bg up down logs register test clean dev-up dev-down dev-logs console-install console-dev console-build local-up local-down local-logs
+.PHONY: help venv install dev dev-bg up down logs register test lint clean dev-up dev-down dev-logs console-install console-dev console-build local-up local-down local-logs
 
 help:  ## 显示帮助
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -167,10 +167,11 @@ events:  ## 订阅 session 事件 SSE（用法：make events SESSION=key）
 	@if [ -z "$(SESSION)" ]; then echo "用法: make events SESSION=key"; exit 1; fi
 	@curl -N $(AM_URL)/api/v1/sessions/$(SESSION)/events
 
-test:  ## 运行单元测试
-	@echo "==> 运行 een SDK 单元测试..."
-	@PYTHONPATH=een:. .venv/bin/python -m pytest een/tests/ -v 2>/dev/null || \
-		echo "(暂无测试用例，可创建在 een/tests/ 下)"
+test:  ## 运行单元测试 + lint
+	@echo "==> 运行 een SDK 单元测试（55 个）..."
+	@PYTHONPATH=een:. .venv/bin/python -m pytest een/tests/ -v
+	@echo "==> ruff lint 检查..."
+	@.venv/bin/ruff check een/ loop-agent-*/
 	@echo "==> 验证所有服务可加载..."
 	@for svc in loop-agent-worker loop-agent-account-manager loop-agent-session-manager \
 	            loop-agent-core-tool-server loop-agent-misc-tool-server \
@@ -179,7 +180,10 @@ test:  ## 运行单元测试
 		PYTHONPATH=een:. .venv/bin/python -c "import sys; sys.path.insert(0,'$$svc'); sys.path.insert(0,'een'); import app.main" \
 			|| { echo "    [失败] $$svc 加载失败"; exit 1; }; \
 	done
-	@echo "所有服务可加载。"
+	@echo "所有测试通过 + 所有服务可加载。"
+
+lint:  ## 运行 ruff 代码检查
+	@.venv/bin/ruff check een/ loop-agent-*/
 
 clean:  ## 清理（删除 DB + workspace）
 	rm -f loop_agent.db loop_agent.db-*

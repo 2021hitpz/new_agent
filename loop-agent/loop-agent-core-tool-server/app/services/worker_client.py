@@ -5,7 +5,6 @@ import logging
 from typing import Any
 
 import httpx
-
 from een.sdk.agents.state import state
 
 logger = logging.getLogger(__name__)

@@ -4,9 +4,9 @@ from __future__ import annotations
 import logging
 
 import httpx
-
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_env
+from een.sdk.agents import ToolParams, ToolResult, resolve_env, session_key, tool
 from een.sdk.agents.state import state
+
 from ...config import config as qw_config  # noqa: TID252
 
 logger = logging.getLogger(__name__)
@@ -46,8 +46,8 @@ async def login(params: LoginParams) -> ToolResult:
     if not token:
         return ToolResult(content="[login] 服务未返回 token", is_error=True)
     # 写入 session env_vars（通过 account-manager API；简化为直接 DB 写）
-    from een.sdk.db.engine import db_session
     from een.sdk.db import crud
+    from een.sdk.db.engine import db_session
     async with db_session() as db:
         await crud.set_session_env(db, sk, "LOGIN_TOKEN", token)
     return ToolResult(

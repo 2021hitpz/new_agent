@@ -1,5 +1,4 @@
 """een SDK 关键单元测试。"""
-import asyncio
 import os
 import sys
 import tempfile
@@ -11,17 +10,16 @@ import pytest_asyncio
 # 确保能找到 een 包
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from een.sdk.db.engine import init_db, db_session
-from een.sdk.db import crud, models
-from een.sdk.agents.tool import (
-    tool,
-    get_registered_tools,
-    get_tool_entry,
-    register_tool_group,
-    get_tool_groups,
-)
-from een.sdk.agents.models import ToolParams, ToolResult
 from een.sdk.agents.expansion import ToolGroupExpander
+from een.sdk.agents.models import ToolParams, ToolResult
+from een.sdk.agents.tool import (
+    get_tool_entry,
+    get_tool_groups,
+    register_tool_group,
+    tool,
+)
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session, init_db
 
 
 @pytest_asyncio.fixture
@@ -47,7 +45,7 @@ async def test_account_session_cascade(setup_db):
         await crud.set_account_env(db, acc.id, "FOO", "bar")
     # 创建 session
     async with db_session() as db:
-        session = await crud.create_session(db, "sess-key", acc.id)
+        _session = await crud.create_session(db, "sess-key", acc.id)
         # 手动 cascade
         env = await crud.get_account_env_vars(db, acc.id)
         for k, v in env.items():

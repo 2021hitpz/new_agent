@@ -1,7 +1,8 @@
 """exec 工具：在 Worker 中执行命令（同步等待）。"""
 from __future__ import annotations
 
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_session
+from een.sdk.agents import ToolParams, ToolResult, resolve_session, session_key, tool
+
 from ..worker_client import call_worker_exec
 
 

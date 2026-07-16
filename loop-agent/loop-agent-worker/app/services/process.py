@@ -254,7 +254,7 @@ async def exec_command(
             "stderr": stderr.decode("utf-8", errors="replace"),
             "duration_ms": None,
         }
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         await proc.wait()
         return {

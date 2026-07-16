@@ -52,6 +52,12 @@ tags:
     description: Skill 管理（Skill Manager）
   - name: LLM
     description: LLM 模型配置管理（Session Manager）
+  - name: Trace
+    description: Trace 持久化与查询（Session Manager）
+  - name: Eval
+    description: 评估与基准测试（Session Manager）
+  - name: Observability
+    description: 健康检查与指标（全服务）
 
 # ============================================================================
 # 通用 schemas
@@ -1246,6 +1252,211 @@ paths:
               schema:
                 $ref: '#/components/schemas/ToolManifest'
 
+  # ==========================================================================
+  # Session Manager — Trace 查询
+  # ==========================================================================
+  /api/v1/sessions/{key}/traces:
+    get:
+      tags: [Trace]
+      summary: 列出 session 的 trace 记录
+      description: |
+        返回 session 的 LLM 交互 trace 列表，每条 trace 包含完整的
+        request/response/tool_calls/usage/duration/error。
+        通过 hook 框架自动录制，无需手动触发。
+      operationId: listTraces
+      parameters:
+        - $ref: '#/components/parameters/SessionKey'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+      responses:
+        '200':
+          description: trace 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  traces:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Trace'
+
+  # ==========================================================================
+  # Session Manager — Eval/Benchmark
+  # ==========================================================================
+  /api/v1/eval/run:
+    post:
+      tags: [Eval]
+      summary: 运行单个 eval case
+      description: |
+        基于已录制的 trace 数据运行评估。
+        可断言 expected_tool_calls（子集匹配）、expected_text_contains、max_rounds。
+      operationId: runEval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session_key]
+              properties:
+                session_key:
+                  type: string
+                expected_tool_calls:
+                  type: array
+                  items:
+                    type: string
+                expected_text_contains:
+                  type: array
+                  items:
+                    type: string
+                max_rounds:
+                  type: integer
+                  default: 10
+      responses:
+        '200':
+          description: eval 结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalResult'
+
+  /api/v1/eval/suite:
+    post:
+      tags: [Eval]
+      summary: 批量运行 eval 套件
+      operationId: runEvalSuite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cases]
+              properties:
+                cases:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, session_key]
+                    properties:
+                      name:
+                        type: string
+                      session_key:
+                        type: string
+                      expected_tool_calls:
+                        type: array
+                        items:
+                          type: string
+                      expected_text_contains:
+                        type: array
+                        items:
+                          type: string
+                      max_rounds:
+                        type: integer
+                        default: 10
+      responses:
+        '200':
+          description: eval 套件结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EvalResult'
+
+  /api/v1/eval/cases:
+    get:
+      tags: [Eval]
+      summary: 列出可用的 eval case（从 eval/cases/ 目录加载）
+      operationId: listEvalCases
+      responses:
+        '200':
+          description: eval case 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        file:
+                          type: string
+
+  # ==========================================================================
+  # Observability — 全服务通用
+  # ==========================================================================
+  /readyz:
+    get:
+      tags: [Observability]
+      summary: 就绪检查（DB + Redis 连通性）
+      description: |
+        检查服务的依赖项是否就绪。
+        - Session Manager / Account Manager: 检查 DB + Redis
+        - Tool Server / Worker: 检查 Redis
+      operationId: readinessCheck
+      responses:
+        '200':
+          description: 服务就绪
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ready
+                  checks:
+                    type: object
+                    additionalProperties:
+                      type: string
+        '503':
+          description: 服务未就绪
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: not ready
+                  checks:
+                    type: object
+                    additionalProperties:
+                      type: string
+
+  /metrics:
+    get:
+      tags: [Observability]
+      summary: Prometheus 指标
+      description: |
+        返回 Prometheus exposition 格式的指标数据。
+        Session Manager 通过 hook 自动采集以下指标：
+        - loop_agent_rounds_total (labels: session_key, status)
+        - loop_agent_rounds_failed (labels: session_key)
+        - loop_agent_tool_calls_total (labels: tool_name)
+        - loop_agent_llm_tokens_total (labels: session_key, type)
+        - loop_agent_round_duration_seconds (labels: session_key)
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Prometheus 格式指标
+          content:
+            text/plain:
+              schema:
+                type: string
+
 # ============================================================================
 # Components
 # ============================================================================
@@ -1798,7 +2009,7 @@ components:
       properties:
         provider:
           type: string
-          enum: [openai, anthropic, mock]
+          enum: [openai, anthropic, mock, replay]
         api_key:
           type: string
           description: API 密钥（GET 时脱敏，支持 ${ENV_VAR} 引用）
@@ -1840,3 +2051,79 @@ components:
               type: integer
         error:
           type: string
+
+    Trace:
+      type: object
+      description: |
+        单轮 LLM 交互的完整 trace 记录。
+        通过 hook 框架自动录制，每轮 round_end 时 flush 到 DB。
+      properties:
+        id:
+          type: integer
+        session_key:
+          type: string
+        run_id:
+          type: string
+        round_index:
+          type: integer
+        request_json:
+          type: string
+          description: LLM 请求的 JSON 快照（messages + tools + system）
+        response_events_json:
+          type: string
+          description: LLM 响应事件序列的 JSON（text_delta/tool_call/done 等）
+        tool_calls_json:
+          type: string
+          description: 本轮工具调用列表的 JSON
+        tool_results_json:
+          type: string
+          description: 工具返回结果的 JSON
+        error:
+          type: string
+          nullable: true
+        duration_ms:
+          type: integer
+        usage_json:
+          type: string
+          nullable: true
+          description: token 用量的 JSON（prompt_tokens/completion_tokens）
+        llm_config_json:
+          type: string
+          description: 本轮使用的 LLM 配置 JSON
+        created_at:
+          type: string
+          format: date-time
+
+    EvalResult:
+      type: object
+      description: |
+        单个 eval case 的运行结果。
+        通过比对已录制的 trace 数据进行断言。
+      properties:
+        name:
+          type: string
+        session_key:
+          type: string
+        passed:
+          type: boolean
+        total_rounds:
+          type: integer
+        tool_calls:
+          type: array
+          items:
+            type: string
+        expected_tool_calls:
+          type: array
+          items:
+            type: string
+        expected_text_contains:
+          type: array
+          items:
+            type: string
+        max_rounds:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+          description: 断言失败原因列表

@@ -6,8 +6,7 @@
 from __future__ import annotations
 
 import httpx
-
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_session
+from een.sdk.agents import ToolParams, ToolResult, resolve_session, session_key, tool
 from een.sdk.agents.state import state
 
 

@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 from ..config import config
 
-
 router = APIRouter(prefix="/api")
 
 

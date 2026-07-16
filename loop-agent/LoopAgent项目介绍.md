@@ -2022,3 +2022,244 @@ LoopAgent 选择了 **Tool Server 为核心**的功能扩展方式：
 3. **MCP 不兼容**：stdio 为主的 MCP 生态与云部署不兼容，有状态长连接与无状态水平扩展架构冲突，投入产出比不合理
 
 
+---
+
+## 五、Harness 形态工程
+
+LoopAgent 已从基础 Agent Loop 演进为成熟的 **harness 形态工程**——即可观测、可评估、可回放、可扩展、可回归、可运维的 Agent 基础设施。
+
+**核心设计原则**：所有横切关注点（trace/metrics/audit/resilience）通过 **Hook 框架**实现，不回头改 `runner.py`。
+
+### 5.1 Hook 框架（harness 核心扩展点）
+
+**位置**：`een/een/sdk/harness/`
+
+在 Agent Loop 的 5 个关键位置插入 hook 调用点，让所有新能力通过注册 hook 实现：
+
+```plain
+┌─────────────────────────────────────────────────────────────┐
+│  runner.py: _run_llm_round_inner()                          │
+│                                                             │
+│  ① round_start  ← run_id 生成后                              │
+│     │                                                       │
+│     ▼                                                       │
+│  ② llm_request  ← LLMRequest 构造后、provider.stream() 前    │
+│     │                  （hook 可改写 request）               │
+│     ▼                                                       │
+│  ③ llm_stream   ← provider.stream() 循环内每个事件           │
+│     │                                                       │
+│     ▼                                                       │
+│  ④ tool_dispatch ← executor.py 的 dispatch_tool 中           │
+│     │                                                       │
+│     ▼                                                       │
+│  ⑤ round_end    ← _finish_or_drain 之前                    │
+│                                                             │
+│  fire_hooks(point, ctx) 顺序分发，异常隔离（不抛出）          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**5 个 Hook 上下文类型**（`harness/types.py`）：
+
+| 类型 | 触发时机 | 可变 | 关键字段 |
+|------|---------|------|---------|
+| `RoundStartContext` | round 开始 | 否 | session_key, run_id, started_at |
+| `LLMRequestContext` | LLM 调用前 | **是** | request(LLMRequest), llm_config |
+| `LLMStreamEvent` | 每个 SSE 事件 | 否 | event(StreamEvent) |
+| `ToolDispatchContext` | 工具分发前 | 否 | tool_name, arguments, call_id |
+| `RoundEndContext` | round 结束 | 否 | assistant_text, tool_calls, error, duration_ms, usage |
+
+**关键 API**：
+
+```python
+from een.sdk.harness import register_hook, fire_hooks, clear_hooks
+
+# 注册 hook
+register_hook("round_start", my_hook_fn)
+
+# 触发 hook（runner.py 内部调用）
+ctx = await fire_hooks("round_start", RoundStartContext(...))
+
+# LLMRequestContext 可改写
+ctx = await fire_hooks("llm_request", LLMRequestContext(..., request=req))
+req = ctx.request  # 使用可能被 hook 修改后的 request
+```
+
+**异常隔离**：`fire_hooks` 内 try/except 每个 hook，异常只 log 不抛，不影响 Agent Loop。
+
+### 5.2 Trace 持久化（eval 和 replay 的基础）
+
+**位置**：`een/een/sdk/db/models.py` (TraceRow) + `loop-agent-session-manager/app/services/trace_recorder.py`
+
+通过 hook 框架自动录制每轮 LLM 交互的完整 trace：
+
+```plain
+round_start → 创建 _TraceBuffer(run_id)
+llm_request → 缓存 request JSON
+llm_stream  → 追加事件到 buffer
+tool_dispatch → 缓存 tool_calls
+round_end   → flush 到 DB (traces 表)
+```
+
+**traces 表结构**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | int PK | 自增主键 |
+| session_key | str index | 会话 key |
+| run_id | str index | 轮次 ID |
+| round_index | int | 轮次序号 |
+| request_json | text | LLM 请求快照（messages + tools + system） |
+| response_events_json | text | 响应事件序列（text_delta/tool_call/done 等） |
+| tool_calls_json | text | 本轮工具调用列表 |
+| tool_results_json | text | 工具返回结果 |
+| error | text | 错误信息（nullable） |
+| duration_ms | int | 耗时（毫秒） |
+| usage_json | text | token 用量（prompt_tokens/completion_tokens） |
+| llm_config_json | text | 本轮使用的 LLM 配置 |
+| created_at | datetime | 创建时间 |
+
+**查询端点**：`GET /api/v1/sessions/{key}/traces?limit=50`
+
+### 5.3 Eval/Benchmark/Replay
+
+**位置**：`een/een/sdk/harness/replay.py` + `eval.py`
+
+基于 Phase 2 的 trace 数据，实现确定性测试和基准评估：
+
+```plain
+┌──────────────┐    录制     ┌──────────────┐    回放     ┌──────────────┐
+│  真实 LLM     │ ─────────▶ │  traces 表   │ ─────────▶ │ ReplayProvider│
+│  (生产环境)   │  round_end │  (持久化)     │  load_trace│ (确定性测试)  │
+└──────────────┘   hook     └──────────────┘            └──────────────┘
+                                                        │
+                                                        ▼
+                                               ┌──────────────┐
+                                               │  EvalCase    │
+                                               │  断言 tool_calls│
+                                               │  断言 text    │
+                                               │  断言 max_rounds│
+                                               └──────────────┘
+```
+
+**ReplayProvider**：从 trace 的 `response_events_json` 回放 LLM 响应，不实际调用 LLM API。
+
+**EvalCase 断言**：
+- `expected_tool_calls`：子集匹配（实际调用 ⊇ 预期）
+- `expected_text_contains`：文本包含检查
+- `max_rounds`：轮次上限检查
+
+**API 端点**：
+- `POST /api/v1/eval/run` — 运行单个 eval case
+- `POST /api/v1/eval/suite` — 批量运行
+- `GET /api/v1/eval/cases` — 列出可用 case（从 `eval/cases/*.yaml` 加载）
+
+**CLI 工具**：`scripts/bench.py` 批量运行 eval 套件，输出对比矩阵。
+
+### 5.4 可观测性（structlog + Prometheus + /readyz）
+
+**位置**：`een/een/sdk/observability/`
+
+**结构化日志**（`logging_setup.py`）：
+- `setup_json_logging(service_name)` 配置 structlog
+- `LOG_FORMAT=json` → JSON 日志（生产）；`LOG_FORMAT=text` → 可读文本（开发）
+- 每条日志自动注入 `service` 字段
+
+**Prometheus 指标**（`metrics.py`）— 通过 hook 自动采集：
+
+| 指标 | 类型 | Labels | 说明 |
+|------|------|--------|------|
+| `loop_agent_rounds_total` | Counter | session_key, status | 轮次总数（started/done/failed） |
+| `loop_agent_rounds_failed` | Counter | session_key | 失败轮次数 |
+| `loop_agent_tool_calls_total` | Counter | tool_name | 工具调用总数 |
+| `loop_agent_llm_tokens_total` | Counter | session_key, type | LLM token 用量（prompt/completion） |
+| `loop_agent_round_duration_seconds` | Histogram | session_key | 轮次耗时分布 |
+
+**端点**：
+- `GET /readyz` — 就绪检查（DB + Redis 连通性）
+- `GET /metrics` — Prometheus exposition 格式
+
+全 7 个服务均已接入。
+
+### 5.5 韧性（熔断器 + 重试 + 死信）
+
+**位置**：`een/een/sdk/harness/resilience.py`
+
+```plain
+┌─────────────────────────────────────────────────────────────┐
+│  熔断器状态机                                                │
+│                                                             │
+│  closed ──(连续失败 5 次)──▶ open ──(30s 后)──▶ half-open   │
+│    ▲                                              │         │
+│    └──────────────(成功)──────────────────────────┘         │
+│                                                             │
+│  检查点: launch_llm_round() 开头                             │
+│  熔断时: 发 SSE error 事件，跳过本轮                          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**工具分发重试**（`executor.py`）：
+- tenacity `@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=30))`
+- HTTP 4xx/5xx 触发重试
+- 重试耗尽 → `enqueue_dead_letter()` 写入 `pending_messages`（source="dead_letter"）
+
+### 5.6 安全（API Key 鉴权 + 审计日志）
+
+**位置**：`een/een/sdk/security/`
+
+**AuthMiddleware**：
+- 从 `Authorization: Bearer <key>` 或 `X-API-Key: <key>` header 提取 token
+- 与 `LOOP_AGENT_API_KEYS` 环境变量（逗号分隔）比对
+- **空配置 = 开发模式**（跳过鉴权，不破坏现有调用方）
+- 公开路径跳过：`/health`、`/readyz`、`/metrics`、`/docs`、`/redoc`、`/openapi.json`
+
+**审计 hook**（`audit.py`）：
+- `round_start` → logger name="audit" 记录 session + run_id
+- `tool_dispatch` → 记录工具名 + call_id
+- `round_end` → 记录状态（done/failed）+ 耗时 + 工具数
+
+全 7 个服务均已接入 AuthMiddleware。SM 额外接入 audit hooks。
+
+### 5.7 per-session LLM 配置（已修复）
+
+**位置**：`loop-agent-session-manager/app/services/context_loader.py:resolve_llm_config()`
+
+**改造前**（断点）：`_resolve_llm_config()` 不读 `session.model_config_json`，per-session model 覆盖无效。
+
+**改造后**：
+```python
+async def resolve_llm_config(session_key: str) -> dict:
+    # 1. 加载全局 llm_config.yaml
+    config = _load_global_llm_config()
+    # 2. 读取 session.model_config_json（如果存在）
+    async with db_session() as db:
+        s = await crud.get_session(db, session_key)
+        if s and s.model_config_json:
+            session_cfg = json.loads(s.model_config_json)
+            config = _deep_merge(config, session_cfg)
+    # 3. 解析 ${ENV_VAR} 占位符
+    return _resolve_env_vars(config)
+```
+
+**优先级**：`session.model_config_json`（合并到全局）> `llm_config.yaml` default provider > 环境变量 fallback。
+
+### 5.8 CI/CD
+
+**位置**：`.github/workflows/ci.yaml` + `pyproject.toml`
+
+```yaml
+# .github/workflows/ci.yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis: { image: redis:7-alpine, ports: ["6379:6379"] }
+    steps:
+      - uses: actions/checkout@v4
+      - setup-python 3.11
+      - pip install -e ".[dev]"
+      - ruff check een/ loop-agent-*/
+      - pytest een/tests/ -v
+      - 7 服务 import 验证
+```
+
+**测试覆盖**：55 个测试（含 harness/eval/trace/replay/resilience/security/metrics/llm_config）。

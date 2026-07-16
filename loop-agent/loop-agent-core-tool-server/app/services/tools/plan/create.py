@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from een.sdk.agents import tool, ToolParams, ToolResult
+from een.sdk.agents import ToolParams, ToolResult, tool
 
 
 class PlanCreateParams(ToolParams):

@@ -4,9 +4,8 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from een.sdk.db.engine import db_session
 from een.sdk.db import crud
-from een.sdk.redis_client.client import get_redis
+from een.sdk.db.engine import db_session
 
 from .runner import launch_llm_round
 

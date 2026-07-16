@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --entrypoint redis-server
+
+    env:
+      REDIS_URL: redis://127.0.0.1:6379/0
+      DATABASE_URL: sqlite+aiosqlite:///./loop_agent_test.db
+      PYTHONPATH: een:.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Install dependencies
+        run: |
+          uv sync
+
+      - name: Ruff check
+        run: |
+          uv run ruff check een/ loop-agent-*/
+
+      - name: Pytest
+        run: |
+          uv run pytest een/tests/ -v
+
+      - name: Service import verification
+        run: |
+          for svc in \
+            loop-agent-account-manager \
+            loop-agent-session-manager \
+            loop-agent-worker \
+            loop-agent-core-tool-server \
+            loop-agent-misc-tool-server \
+            loop-agent-integration-backend \
+            loop-agent-skill-manager; do
+            echo "=== importing $svc ==="
+            (cd "$svc" && PYTHONPATH=../een:. uv run python -c "import app.main; print('$svc OK')")
+          done

@@ -1,23 +1,21 @@
 """LLM 配置管理 API —— 读写 llm_config.yaml + 测试 provider 连通性。"""
 from __future__ import annotations
 
-import os
-import re
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
 import yaml
+from een.sdk.llm.base import LLMRequest
+from een.sdk.llm.factory import create_provider_from_config
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from een.sdk.llm.factory import create_provider_from_config
-from een.sdk.llm.base import LLMRequest
+from ..services.context_loader import _resolve_env_vars
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1")
-
-_ENV_PATTERN = re.compile(r"\$\{(\w+)\}")
 
 
 def _resolve_llm_config_path() -> Path:
@@ -33,19 +31,6 @@ def _resolve_llm_config_path() -> Path:
         if candidate.exists():
             return candidate
     return Path("./config/llm_config.yaml")
-
-
-def _resolve_env_vars(value: Any) -> Any:
-    """递归解析 config 中的 ${ENV_VAR} 引用。"""
-    if isinstance(value, str):
-        return _ENV_PATTERN.sub(
-            lambda m: os.environ.get(m.group(1), m.group(0)), value
-        )
-    if isinstance(value, dict):
-        return {k: _resolve_env_vars(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_resolve_env_vars(v) for v in value]
-    return value
 
 
 def _mask_api_key(key: str) -> str:

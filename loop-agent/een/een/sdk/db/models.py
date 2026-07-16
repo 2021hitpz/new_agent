@@ -5,17 +5,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import (
     Boolean,
     DateTime,
-    Float,
     ForeignKey,
     Integer,
     String,
     Text,
-    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -42,7 +39,7 @@ class AccountRow(Base):
         DateTime, default=_now, onupdate=_now, nullable=False
     )
 
-    env_vars: Mapped[list["AccountEnvVarRow"]] = relationship(
+    env_vars: Mapped[list[AccountEnvVarRow]] = relationship(
         back_populates="account", cascade="all, delete-orphan"
     )
 
@@ -222,3 +219,23 @@ class WorkerRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, default=_now, onupdate=_now, nullable=False
     )
+
+
+class TraceRow(Base):
+    """每轮 LLM 交互的完整 trace，用于 eval 和 replay。"""
+
+    __tablename__ = "traces"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_key: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    run_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    round_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    request_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    response_events_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tool_calls_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tool_results_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    usage_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    llm_config_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now, nullable=False)

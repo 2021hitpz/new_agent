@@ -1,12 +1,10 @@
 """media.video 工具：调用 AI 视频生成服务。"""
 from __future__ import annotations
 
-import asyncio
 import os
 
 import httpx
-
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_env
+from een.sdk.agents import ToolParams, ToolResult, resolve_env, session_key, tool
 from een.sdk.agents.state import state
 
 

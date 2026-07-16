@@ -3,10 +3,9 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException
-
-from een.sdk.db.engine import db_session
 from een.sdk.db import crud
+from een.sdk.db.engine import db_session
+from fastapi import APIRouter, HTTPException
 
 router = APIRouter(prefix="/api/v1")
 
@@ -86,6 +85,53 @@ async def list_pending(key: str) -> dict:
                 "id": r.id,
                 "source": r.source,
                 "content": r.content[:200],
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.get("/sessions/{key}/traces")
+async def list_traces(key: str, limit: int = 100) -> dict:
+    """列出 session 的所有 trace（用于 eval 和 replay）。"""
+    async with db_session() as db:
+        s = await crud.get_session(db, key)
+        if s is None:
+            raise HTTPException(status_code=404, detail="session 不存在")
+        rows = await crud.list_traces_by_session(db, key, limit=limit)
+    return {
+        "traces": [
+            {
+                "id": r.id,
+                "run_id": r.run_id,
+                "round_index": r.round_index,
+                "request": (
+                    json.loads(r.request_json) if r.request_json else None
+                ),
+                "response_events": (
+                    json.loads(r.response_events_json)
+                    if r.response_events_json
+                    else None
+                ),
+                "tool_calls": (
+                    json.loads(r.tool_calls_json) if r.tool_calls_json else None
+                ),
+                "tool_results": (
+                    json.loads(r.tool_results_json)
+                    if r.tool_results_json
+                    else None
+                ),
+                "error": r.error,
+                "duration_ms": r.duration_ms,
+                "usage": (
+                    json.loads(r.usage_json) if r.usage_json else None
+                ),
+                "llm_config": (
+                    json.loads(r.llm_config_json)
+                    if r.llm_config_json
+                    else None
+                ),
                 "created_at": r.created_at.isoformat(),
             }
             for r in rows

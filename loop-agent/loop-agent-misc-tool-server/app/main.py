@@ -4,15 +4,17 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+from een.sdk.agents.server import create_tool_router
+from een.sdk.agents.state import close_state, init_state
+from een.sdk.db.engine import init_db
+from een.sdk.observability import add_observability_endpoints, setup_json_logging
+from een.sdk.redis_client.client import init_redis
+from een.sdk.security import AuthMiddleware
 from fastapi import FastAPI
 
-from een.sdk.db.engine import init_db
-from een.sdk.redis_client.client import init_redis
-from een.sdk.agents.state import init_state, close_state
-from een.sdk.agents.server import create_tool_router
 from .config import config
 
-logging.basicConfig(level=logging.INFO)
+setup_json_logging("misc-tool-server")
 logger = logging.getLogger(__name__)
 
 
@@ -39,6 +41,8 @@ def create_app() -> FastAPI:
     )
     router = create_tool_router("misc", "app.services.tools")
     app.include_router(router)
+    add_observability_endpoints(app)
+    app.add_middleware(AuthMiddleware)
 
     @app.get("/health")
     async def health() -> dict:

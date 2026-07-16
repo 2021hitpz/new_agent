@@ -4,9 +4,9 @@ from __future__ import annotations
 import logging
 
 import httpx
-
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_env
+from een.sdk.agents import ToolParams, ToolResult, resolve_env, session_key, tool
 from een.sdk.agents.state import state
+
 from ...config import config as qw_config  # noqa: TID252
 
 logger = logging.getLogger(__name__)

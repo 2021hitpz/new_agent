@@ -4,11 +4,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from een.sdk.db import crud
+from een.sdk.db.engine import db_session
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from een.sdk.db.engine import db_session, get_db
-from een.sdk.db import crud
 from ..services.cascade import cascade_env_to_sessions
 
 router = APIRouter(prefix="/api/v1")

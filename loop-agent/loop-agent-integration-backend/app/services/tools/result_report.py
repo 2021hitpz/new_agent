@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key, resolve_env
+from een.sdk.agents import ToolParams, ToolResult, resolve_env, session_key, tool
 from een.sdk.agents.state import state
 
 logger = logging.getLogger(__name__)

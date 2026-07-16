@@ -4,15 +4,17 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+from een.sdk.agents.state import close_state, init_state
+from een.sdk.db.engine import init_db
+from een.sdk.observability import add_observability_endpoints, setup_json_logging
+from een.sdk.redis_client.client import init_redis
+from een.sdk.security import AuthMiddleware
 from fastapi import FastAPI
 
-from een.sdk.db.engine import init_db
-from een.sdk.redis_client.client import init_redis
-from een.sdk.agents.state import init_state, close_state
-from .api import account, sessions, tool_servers, worker, events, config_sync
+from .api import account, config_sync, events, sessions, tool_servers, worker
 from .config import config
 
-logging.basicConfig(level=logging.INFO)
+setup_json_logging("account-manager")
 logger = logging.getLogger(__name__)
 
 
@@ -42,6 +44,8 @@ def create_app() -> FastAPI:
     app.include_router(worker.router)
     app.include_router(events.router)
     app.include_router(config_sync.router)
+    add_observability_endpoints(app)
+    app.add_middleware(AuthMiddleware)
 
     @app.get("/health")
     async def health() -> dict:

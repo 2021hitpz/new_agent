@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 import httpx
 
@@ -183,7 +183,7 @@ def _parse_anthropic_event(
             )
         elif dtype == "input_json_delta":
             # 累积 tool_use 参数
-            idx = chunk.get("index")
+            _idx = chunk.get("index")
             # 找到最近的 tool_acc 项（简化：取最后一个）
             if tool_acc:
                 last_id = list(tool_acc.keys())[-1]

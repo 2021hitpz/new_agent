@@ -8,25 +8,27 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Any, Sequence
+from typing import Any
 
-from sqlalchemy import select, update, delete, func
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import (
-    AccountRow,
     AccountEnvVarRow,
-    SessionRow,
-    SessionEnvVarRow,
-    SessionToolRow,
-    PendingMessageRow,
-    MessageRow,
-    ToolServerRow,
-    ToolRegistryRow,
-    SystemPromptBlockRow,
-    SessionToolExpansionRow,
+    AccountRow,
     BackgroundTaskRow,
+    MessageRow,
+    PendingMessageRow,
+    SessionEnvVarRow,
+    SessionRow,
+    SessionToolExpansionRow,
+    SessionToolRow,
+    SystemPromptBlockRow,
+    ToolRegistryRow,
+    ToolServerRow,
+    TraceRow,
     WorkerRow,
 )
 
@@ -561,3 +563,110 @@ async def find_stuck_sessions(
         )
     )
     return res.scalars().all()
+
+
+# ──────────────── Trace ────────────────
+async def insert_trace(
+    db: AsyncSession,
+    session_key: str,
+    run_id: str,
+    round_index: int = 0,
+    request: dict[str, Any] | None = None,
+    response_events: list[dict[str, Any]] | None = None,
+    tool_calls: list[dict[str, Any]] | None = None,
+    tool_results: list[dict[str, Any]] | None = None,
+    error: str | None = None,
+    duration_ms: int = 0,
+    usage: dict[str, int] | None = None,
+    llm_config: dict[str, Any] | None = None,
+) -> TraceRow:
+    """插入一条 trace 记录。"""
+    row = TraceRow(
+        session_key=session_key,
+        run_id=run_id,
+        round_index=round_index,
+        request_json=json.dumps(request, ensure_ascii=False) if request else None,
+        response_events_json=(
+            json.dumps(response_events, ensure_ascii=False) if response_events else None
+        ),
+        tool_calls_json=json.dumps(tool_calls) if tool_calls else None,
+        tool_results_json=json.dumps(tool_results) if tool_results else None,
+        error=error,
+        duration_ms=duration_ms,
+        usage_json=json.dumps(usage) if usage else None,
+        llm_config_json=json.dumps(llm_config) if llm_config else None,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def list_traces_by_session(
+    db: AsyncSession, session_key: str, limit: int = 100
+) -> Sequence[TraceRow]:
+    """列出 session 的所有 trace，按时间正序。"""
+    res = await db.execute(
+        select(TraceRow)
+        .where(TraceRow.session_key == session_key)
+        .order_by(TraceRow.id)
+        .limit(limit)
+    )
+    return res.scalars().all()
+
+
+async def count_traces_by_session(
+    db: AsyncSession, session_key: str
+) -> int:
+    """统计 session 的 trace 数量。"""
+    res = await db.execute(
+        select(func.count()).select_from(TraceRow).where(
+            TraceRow.session_key == session_key
+        )
+    )
+    return res.scalar_one()
+
+
+async def get_trace_by_run_id(
+    db: AsyncSession, run_id: str
+) -> TraceRow | None:
+    """按 run_id 查找 trace。"""
+    res = await db.execute(
+        select(TraceRow).where(TraceRow.run_id == run_id)
+    )
+    return res.scalar_one_or_none()
+
+
+async def delete_traces_before(
+    db: AsyncSession, cutoff_time: datetime
+) -> int:
+    """删除 cutoff_time 之前的 trace，返回删除行数。"""
+    res = await db.execute(
+        delete(TraceRow).where(TraceRow.created_at < cutoff_time)
+    )
+    await db.flush()
+    return res.rowcount or 0
+
+
+# ──────────────── Dead Letter ────────────────
+async def enqueue_dead_letter(
+    db: AsyncSession,
+    session_key: str,
+    tool_name: str,
+    call_id: str,
+    error: str,
+    arguments_json: str | None = None,
+) -> PendingMessageRow:
+    """工具重试耗尽后入队死信消息。
+
+    写入 pending_messages 表，source="dead_letter"，
+    下一轮 launch_llm_round 会 drain 到并作为 user 消息注入。
+    """
+    content = f"[dead_letter] tool={tool_name} call_id={call_id} error={error}"
+    row = PendingMessageRow(
+        session_key=session_key,
+        source="dead_letter",
+        content=content,
+    )
+    db.add(row)
+    await db.flush()
+    return row

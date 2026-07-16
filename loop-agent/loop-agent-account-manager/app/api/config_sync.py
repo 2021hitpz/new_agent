@@ -3,13 +3,12 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
-from een.sdk.db.engine import db_session
 from een.sdk.db import crud
+from een.sdk.db.engine import db_session
 from een.sdk.db.models import SessionRow
 from een.utils.config import load_config
+from fastapi import APIRouter
+from pydantic import BaseModel
 from sqlalchemy import select
 
 logger = logging.getLogger(__name__)

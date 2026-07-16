@@ -1,7 +1,6 @@
 """OpenAI 兼容流式响应解析（DeepSeek / 通义 / OpenAI 均可用）。"""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from .base import StreamEvent

@@ -1,13 +1,13 @@
 """Skill 工具端点：作为兼容层把 SKILL.md 暴露为 skill 工具。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from een.sdk.agents import ToolParams, ToolResult, session_key, tool
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from een.sdk.agents import tool, ToolParams, ToolResult, session_key
 from ..config import config
-from ..services.loader import list_skills, get_skill, save_skill_zip
 from ..services.installer import install_skill_to_session
+from ..services.loader import get_skill, list_skills, save_skill_zip
 
 router = APIRouter()
 

@@ -6,9 +6,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from een.sdk.agents import ToolParams, ToolResult, tool
 from pydantic import BaseModel
-
-from een.sdk.agents import tool, ToolParams, ToolResult
 
 
 class StepUpdate(BaseModel):

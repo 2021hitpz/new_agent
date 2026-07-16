@@ -13,6 +13,9 @@ dependencies = [
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "pyyaml>=6.0",
+    "structlog>=24.1",
+    "prometheus_client>=0.20",
+    "tenacity>=8.2",
 ]
 
 [tool.uv.workspace]
@@ -30,5 +33,29 @@ members = [
 [tool.uv.sources]
 een = { workspace = true }
 
+[tool.uv]
+dev-dependencies = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.6",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+"tests/*" = ["F401"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "strict"
+testpaths = ["een/tests"]
+pythonpath = ["een", "."]

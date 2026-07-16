@@ -264,11 +264,19 @@ eventSource.addEventListener('hello', () => {
 });
 ```
 
-## EventSource 限制
+## EventSource 限制与鉴权
 
 > EventSource 不支持自定义 header（无法传 Authorization）。
 > 如需鉴权，使用 query parameter: `?token=xxx`。
-> 当前 LoopAgent 无鉴权，直接连接即可。
+
+LoopAgent 已通过 `AuthMiddleware`（`een/sdk/security/middleware.py`）实现 API Key 鉴权。
+当 `LOOP_AGENT_API_KEYS` 环境变量非空时启用鉴权，为空时跳过（开发模式）。
+
+**SSE 端点的鉴权策略**：
+- EventSource 无法发送 `Authorization` / `X-API-Key` header
+- 生产环境推荐：在前端代理层（Nginx/Vite）注入 API Key header
+- 或将 SSE 路径加入 `PUBLIC_PATHS` 跳过鉴权（需评估安全影响）
+- `/health`、`/readyz`、`/metrics` 等公开路径已自动跳过鉴权
 
 ## UI 状态映射
 

@@ -1,14 +1,11 @@
 """Worker HTTP API: /fs/* + /process/* + /workspace。"""
 from __future__ import annotations
 
-from typing import Any
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from ..services import fs, process
 from ..config import config
-
+from ..services import fs, process
 
 router = APIRouter()
 
