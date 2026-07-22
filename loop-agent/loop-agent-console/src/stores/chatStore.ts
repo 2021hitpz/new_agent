@@ -118,6 +118,43 @@ interface ChatState {
   reset: () => void;
 }
 
+// 流式文本节流：用 rAF 批量 flush text_delta，避免每 token 触发 set →
+// MessageStream 重渲染 → ReactMarkdown 重新解析整个累积文本（主线程瓶颈）。
+// 同一帧内的多个 delta 合并为一次 set，对齐浏览器渲染周期；长文本时浏览器
+// 自动降帧，不会积压。
+let _pendingDelta = '';
+let _rafId: number | null = null;
+
+function _flushDelta() {
+  _rafId = null;
+  const delta = _pendingDelta;
+  _pendingDelta = '';
+  if (!delta) return;
+  useChatStore.setState((s) => {
+    const streamingText = s.streamingText + delta;
+    const estimatedTokens = Math.max(1, Math.floor(streamingText.length / 4));
+    const now = Date.now();
+    let currentSpeed = s.currentRound.currentSpeed;
+    // 仅在距 startedAt > 300ms 时更新速度，避免初期波动
+    if (s.currentRound.startedAt && now - s.currentRound.startedAt > 300) {
+      const elapsedSec = (now - s.currentRound.startedAt) / 1000;
+      currentSpeed = elapsedSec > 0 ? Math.round(estimatedTokens / elapsedSec) : 0;
+    }
+    return {
+      streamingText,
+      currentRound: { ...s.currentRound, estimatedTokens, currentSpeed },
+    };
+  });
+}
+
+function _clearPendingDelta() {
+  _pendingDelta = '';
+  if (_rafId !== null) {
+    cancelAnimationFrame(_rafId);
+    _rafId = null;
+  }
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   sessionKey: null,
   sessionStatus: 'idle',
@@ -144,6 +181,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   handleRoundStart: (runId, tools, startedAt) => {
+    _clearPendingDelta();
     set({
       sessionStatus: 'running',
       streamingText: '',
@@ -166,25 +204,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   handleTextDelta: (content) => {
-    set((s) => {
-      const streamingText = s.streamingText + content;
-      const estimatedTokens = Math.max(1, Math.floor(streamingText.length / 4));
-      const now = Date.now();
-      let currentSpeed = s.currentRound.currentSpeed;
-      // 仅在距 startedAt > 300ms 时更新速度，避免初期波动
-      if (s.currentRound.startedAt && now - s.currentRound.startedAt > 300) {
-        const elapsedSec = (now - s.currentRound.startedAt) / 1000;
-        currentSpeed = elapsedSec > 0 ? Math.round(estimatedTokens / elapsedSec) : 0;
-      }
-      return {
-        streamingText,
-        currentRound: {
-          ...s.currentRound,
-          estimatedTokens,
-          currentSpeed,
-        },
-      };
-    });
+    _pendingDelta += content;
+    if (_rafId !== null) return; // 已调度，等本帧 flush
+    _rafId = requestAnimationFrame(_flushDelta);
   },
 
   handleThinkingDelta: (content) => {
@@ -192,6 +214,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   handleAssistantMessage: (content, toolCalls, _runId) => {
+    _clearPendingDelta(); // 丢弃未 flush 的 delta（content 含完整文本）
     const state = get();
 
     // 如果有流式文本，将其作为正式 assistant 消息追加
@@ -271,6 +294,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   handleError: (error) => {
+    _clearPendingDelta();
     set({
       lastError: error,
       sessionStatus: 'idle',
@@ -300,6 +324,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setSession: (key) => {
     if (key !== get().sessionKey) {
+      _clearPendingDelta();
       set({
         sessionKey: key,
         messages: [],
@@ -404,7 +429,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  reset: () =>
+  reset: () => {
+    _clearPendingDelta();
     set({
       sessionKey: null,
       sessionStatus: 'idle',
@@ -421,5 +447,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       roundsHistory: [],
       pendingCount: 0,
       reconnectCounter: 0,
-    }),
+    });
+  },
 }));
