@@ -62,6 +62,7 @@ async def init_db(url: str | None = None, echo: bool = False) -> None:
         await _migrate_add_soul_md(conn)
         await _migrate_add_session_name(conn)
         await _migrate_add_traces_table(conn)
+        await _migrate_aesthetic_preferences_scene(conn)
 
 
 def _create_tables_safe(sync_conn) -> None:
@@ -143,6 +144,105 @@ async def _migrate_add_traces_table(conn) -> None:
         )
         await conn.execute(
             text("CREATE INDEX IF NOT EXISTS ix_traces_run_id ON traces (run_id)")
+        )
+    except Exception:
+        pass
+
+
+async def _migrate_aesthetic_preferences_scene(conn) -> None:
+    """为 aesthetic_preferences 补 scene 列，并迁移唯一约束。
+
+    旧唯一键 (account_id, dimension, value) → (account_id, scene, dimension, value)。
+    存量行 scene='global'。SQLite 通过重建表完成；MySQL 走 ALTER。
+    """
+    # SQLite：用 PRAGMA 判断列是否存在
+    try:
+        rows = await conn.execute(text("PRAGMA table_info(aesthetic_preferences)"))
+        cols = [r[1] for r in rows.fetchall()]
+    except Exception:
+        cols = None
+
+    if cols is not None:
+        if not cols or "scene" in cols:
+            return
+        await conn.execute(
+            text(
+                """
+                CREATE TABLE aesthetic_preferences_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_id INTEGER NOT NULL,
+                    scene VARCHAR(32) NOT NULL DEFAULT 'global',
+                    dimension VARCHAR(64) NOT NULL,
+                    value VARCHAR(128) NOT NULL,
+                    score FLOAT NOT NULL DEFAULT 0.0,
+                    confidence FLOAT NOT NULL DEFAULT 0.0,
+                    evidence_weight FLOAT NOT NULL DEFAULT 0.0,
+                    evidence_count INTEGER NOT NULL DEFAULT 0,
+                    last_reason TEXT,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    UNIQUE (account_id, scene, dimension, value),
+                    FOREIGN KEY(account_id) REFERENCES accounts (id) ON DELETE CASCADE
+                )
+                """
+            )
+        )
+        await conn.execute(
+            text(
+                """
+                INSERT INTO aesthetic_preferences_new (
+                    id, account_id, scene, dimension, value, score, confidence,
+                    evidence_weight, evidence_count, last_reason, created_at, updated_at
+                )
+                SELECT
+                    id, account_id, 'global', dimension, value, score, confidence,
+                    evidence_weight, evidence_count, last_reason, created_at, updated_at
+                FROM aesthetic_preferences
+                """
+            )
+        )
+        await conn.execute(text("DROP TABLE aesthetic_preferences"))
+        await conn.execute(
+            text(
+                "ALTER TABLE aesthetic_preferences_new "
+                "RENAME TO aesthetic_preferences"
+            )
+        )
+        try:
+            await conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS "
+                    "ix_aesthetic_preferences_account_id "
+                    "ON aesthetic_preferences (account_id)"
+                )
+            )
+        except Exception:
+            pass
+        return
+
+    # MySQL / 其他：加列 + 换唯一索引
+    try:
+        await conn.execute(
+            text(
+                "ALTER TABLE aesthetic_preferences "
+                "ADD COLUMN scene VARCHAR(32) NOT NULL DEFAULT 'global'"
+            )
+        )
+    except Exception:
+        return
+    try:
+        await conn.execute(
+            text("ALTER TABLE aesthetic_preferences DROP INDEX uq_aesthetic_preference")
+        )
+    except Exception:
+        pass
+    try:
+        await conn.execute(
+            text(
+                "ALTER TABLE aesthetic_preferences "
+                "ADD UNIQUE KEY uq_aesthetic_preference_scene "
+                "(account_id, scene, dimension, value)"
+            )
         )
     except Exception:
         pass

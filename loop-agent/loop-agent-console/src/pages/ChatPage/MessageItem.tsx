@@ -1,19 +1,34 @@
 // MessageItem —— 单条消息渲染
 // 根据 role 渲染不同样式: user/assistant/tool/compaction
+// 用户消息附件支持 A/B 对比多选
 
-import { UserOutlined, RobotOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { Button, Checkbox, Space } from 'antd';
+import { UserOutlined, RobotOutlined, SwapOutlined } from '@ant-design/icons';
 import MarkdownRenderer from '../../components/MarkdownRenderer';
 import ToolCallCard from './ToolCallCard';
 import type { Message, ToolCall, ImageAttachment } from '../../types/session';
 
 interface MessageItemProps {
   message: Message;
-  // 关联的 tool 消息结果（tool_call_id 匹配）
   toolResults?: Map<string, { content: string; isError: boolean; attachments?: ImageAttachment[] }>;
+  onCompare?: (ids: [string, string]) => void;
+  compareDisabled?: boolean;
 }
 
-export default function MessageItem({ message, toolResults }: MessageItemProps) {
-  // 压缩标记 banner —— amber 信号
+function imageLabel(a: ImageAttachment, index: number): string {
+  const stable = a.id || `img_?`;
+  return `${stable} · image-${index + 1}${a.name ? ` · ${a.name}` : ''}`;
+}
+
+export default function MessageItem({
+  message,
+  toolResults,
+  onCompare,
+  compareDisabled,
+}: MessageItemProps) {
+  const [selected, setSelected] = useState<string[]>([]);
+
   if (message.role === 'compaction' || message.is_compaction) {
     return (
       <div
@@ -30,8 +45,16 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
     );
   }
 
-  // 用户消息 —— signal 色气泡，右对齐
   if (message.role === 'user') {
+    const atts = message.attachments ?? [];
+    const toggle = (id: string) => {
+      setSelected((prev) => {
+        if (prev.includes(id)) return prev.filter((x) => x !== id);
+        if (prev.length >= 2) return [prev[1], id];
+        return [...prev, id];
+      });
+    };
+
     return (
       <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '12px 0' }}>
         <div
@@ -45,16 +68,61 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
           }}
         >
           {message.content}
-          {message.attachments && message.attachments.length > 0 && (
-            <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {message.attachments.map((a, i) => (
-                <img
-                  key={i}
-                  src={a.data}
-                  alt="附件"
-                  style={{ maxWidth: 200, maxHeight: 200, borderRadius: 8, display: 'block' }}
-                />
-              ))}
+          {atts.length > 0 && (
+            <div style={{ marginTop: 4 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {atts.map((a, i) => {
+                  const sid = a.id || `local-${i}`;
+                  return (
+                    <div key={sid} style={{ position: 'relative' }}>
+                      <div style={{ marginBottom: 2, fontSize: 11, opacity: 0.75 }}>
+                        {imageLabel(a, i)}
+                      </div>
+                      <img
+                        src={a.data}
+                        alt={imageLabel(a, i)}
+                        style={{ maxWidth: 200, maxHeight: 200, borderRadius: 8, display: 'block' }}
+                      />
+                      {onCompare && a.id && (
+                        <Checkbox
+                          checked={selected.includes(a.id)}
+                          onChange={() => toggle(a.id!)}
+                          style={{
+                            position: 'absolute',
+                            top: 22,
+                            left: 4,
+                            background: 'rgba(255,255,255,0.85)',
+                            borderRadius: 4,
+                            padding: 2,
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {onCompare && atts.some((a) => a.id) && (
+                <Space style={{ marginTop: 8 }}>
+                  <Button
+                    size="small"
+                    icon={<SwapOutlined />}
+                    disabled={compareDisabled || selected.length !== 2}
+                    onClick={() => {
+                      if (selected.length === 2) {
+                        onCompare([selected[0], selected[1]]);
+                        setSelected([]);
+                      }
+                    }}
+                  >
+                    对比这两张
+                  </Button>
+                  {selected.length > 0 && (
+                    <span style={{ fontSize: 11, opacity: 0.7 }}>
+                      已选 {selected.length}/2
+                    </span>
+                  )}
+                </Space>
+              )}
             </div>
           )}
         </div>
@@ -65,11 +133,12 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
     );
   }
 
-  // 工具结果消息 —— 灰色卡片
   if (message.role === 'tool') {
     const toolCallId = message.tool_call_id;
     const result = message.content || '';
-    const isError = result.toLowerCase().startsWith('error') || result.toLowerCase().includes('"is_error":true');
+    const isError =
+      result.toLowerCase().startsWith('error') ||
+      result.toLowerCase().includes('"is_error":true');
     return (
       <div style={{ margin: '4px 0 4px 24px' }}>
         <ToolCallCard
@@ -87,7 +156,6 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
     );
   }
 
-  // assistant 消息 —— Markdown 渲染，左对齐
   const attachedImages: ImageAttachment[] = message.tool_calls
     ? message.tool_calls.flatMap((tc) => toolResults?.get(tc.id)?.attachments ?? [])
     : [];
@@ -102,7 +170,7 @@ export default function MessageItem({ message, toolResults }: MessageItemProps) 
           <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {attachedImages.map((a, i) => (
               <img
-                key={i}
+                key={a.id || i}
                 src={a.data}
                 alt="生成图片"
                 style={{ maxWidth: 320, maxHeight: 320, borderRadius: 8 }}

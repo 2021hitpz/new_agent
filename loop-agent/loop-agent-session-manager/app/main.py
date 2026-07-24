@@ -17,7 +17,7 @@ from een.sdk.redis_client.client import init_redis
 from een.sdk.security import AuthMiddleware, install_audit_hooks
 from fastapi import FastAPI
 
-from .api import chat, eval, llm_config, sessions
+from .api import aesthetic, chat, eval, llm_config, sessions
 from .config import config
 from .services.tool_timeout import run_timeout_daemon
 from .services.trace_recorder import install_trace_recorder
@@ -69,6 +69,7 @@ def create_app() -> FastAPI:
     )
     app.include_router(chat.router)
     app.include_router(sessions.router)
+    app.include_router(aesthetic.router)
     app.include_router(llm_config.router)
     app.include_router(eval.router)
     add_observability_endpoints(app)

@@ -22,6 +22,8 @@ function fileToAttachment(file: File): Promise<ImageAttachment> {
     reader.onload = () => {
       resolve({
         type: 'image',
+        id: `img_${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`,
+        name: file.name,
         data: reader.result as string,
         mime_type: file.type || null,
       });
@@ -164,12 +166,30 @@ export default function MessageInput({ onSend, disabled, placeholder }: MessageI
       {images.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           {images.map((img, i) => (
-            <div key={i} style={{ position: 'relative' }}>
+            <div key={img.id || i} style={{ position: 'relative' }}>
               <img
                 src={img.data}
-                alt="预览"
+                alt={`${img.id || `image-${i + 1}`}: ${img.name}`}
                 style={{ height: 60, borderRadius: 4, display: 'block' }}
               />
+              <span
+                style={{
+                  position: 'absolute',
+                  left: 4,
+                  bottom: 4,
+                  padding: '1px 5px',
+                  borderRadius: 3,
+                  background: 'rgba(0, 0, 0, 0.72)',
+                  color: '#fff',
+                  fontSize: 10,
+                  maxWidth: 100,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {(img.id ? img.id.slice(0, 12) : `image-${i + 1}`) + ` · #${i + 1}`}
+              </span>
               <Button
                 size="small"
                 shape="circle"

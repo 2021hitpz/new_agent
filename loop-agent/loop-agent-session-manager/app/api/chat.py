@@ -8,6 +8,7 @@ from een.sdk.db.engine import db_session
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ..services.image_ids import normalize_attachments
 from ..services.pending import enqueue_pending
 from ..services.runner import _handle_tool_result, launch_llm_round
 
@@ -18,6 +19,8 @@ router = APIRouter(prefix="/api/v1")
 
 class ImageContent(BaseModel):
     type: str = "image"  # 预留，目前仅 image
+    id: str | None = None
+    name: str | None = None
     data: str  # data URI: "data:image/png;base64,..."
     mime_type: str | None = None
 
@@ -53,8 +56,12 @@ async def send_message(key: str, body: SendReq) -> dict:
         s = await crud.get_session(db, key)
         if s is None:
             raise HTTPException(status_code=404, detail="session 不存在")
-    # images → attachments dict 列表，随 pending 携带
-    attachments = [img.model_dump() for img in body.images] if body.images else None
+    # images → attachments dict 列表，随 pending 携带；规范化稳定 ID
+    attachments = (
+        normalize_attachments([img.model_dump() for img in body.images])
+        if body.images
+        else None
+    )
     await enqueue_pending(key, body.source, body.content, attachments=attachments)
     launched = await launch_llm_round(key, stop_if_no_pending=True)
     return {
@@ -74,7 +81,9 @@ async def tool_result(key: str, body: ToolResultReq) -> dict:
         if s is None:
             raise HTTPException(status_code=404, detail="session 不存在")
     attachments = (
-        [img.model_dump() for img in body.attachments] if body.attachments else None
+        normalize_attachments([img.model_dump() for img in body.attachments])
+        if body.attachments
+        else None
     )
     await _handle_tool_result(
         session_key=key,

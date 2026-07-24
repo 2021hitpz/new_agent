@@ -386,7 +386,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendMessage: async (content, images) => {
     const key = get().sessionKey;
-    if (!key || !content.trim()) return;
+    if (!key || (!content.trim() && (!images || images.length === 0))) return;
     // 前置检查：SSE 未连接时不发送，避免消息发出但收不到事件
     if (get().sseState !== 'connected') {
       set({ lastError: 'SSE 未连接，请稍候' });
@@ -394,11 +394,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const atts = images && images.length > 0 ? images : null;
+    const normalizedContent = content.trim() || '请帮我从这组照片中完成专业选片。';
     // 立即追加用户消息到 UI
     const userMessage: Message = {
       seq: get().messages.length > 0 ? get().messages[get().messages.length - 1].seq + 1 : 1,
       role: 'user',
-      content: content.trim(),
+      content: normalizedContent,
       tool_calls: null,
       tool_call_id: null,
       is_compaction: false,
@@ -408,7 +409,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     // 发送到后端
     try {
-      const result = await ChatAPI.send(key, content.trim(), 'send', images);
+      const result = await ChatAPI.send(key, normalizedContent, 'send', images);
       if (result.launched) {
         set({ sessionStatus: 'running' });
       }

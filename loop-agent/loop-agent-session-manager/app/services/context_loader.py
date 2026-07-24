@@ -23,7 +23,7 @@ with open(_BASE_SYSTEM_PROMPT_PATH, encoding="utf-8") as _f:
 
 
 async def resolve_instructions(session_key: str) -> str:
-    """组装 system prompt：base_system_prompt.md + soul.md + system_prompt_blocks。
+    """组装 system prompt，并自动注入账号级审美画像。
 
     层级：
     1. base_system_prompt.md — 文件，固定基础提示（图片说明、工作方式等）
@@ -33,9 +33,52 @@ async def resolve_instructions(session_key: str) -> str:
     async with db_session() as db:
         blocks = await crud.list_system_prompts(db, session_key)
         session = await crud.get_session(db, session_key)
+        preferences = (
+            await crud.list_aesthetic_preferences(db, session.account_id)
+            if session
+            else []
+        )
     parts = [_BASE_SYSTEM_PROMPT]
     if session and session.soul_md:
         parts.append(session.soul_md)
+    if preferences:
+        # 场景优先展示：global 与各场景均注入；陈旧低置信项带 stale 标记
+        from datetime import datetime, timedelta
+
+        profile = []
+        for row in preferences[:40]:
+            stale = bool(
+                row.confidence < 0.3
+                and row.updated_at
+                and datetime.now() - row.updated_at > timedelta(days=90)
+            )
+            profile.append(
+                {
+                    "id": row.id,
+                    "scene": row.scene,
+                    "dimension": row.dimension,
+                    "value": row.value,
+                    "score": round(row.score, 3),
+                    "confidence": round(row.confidence, 3),
+                    "evidence_count": row.evidence_count,
+                    "last_reason": row.last_reason,
+                    "stale": stale,
+                }
+            )
+        parts.append(
+            "## 当前用户审美画像（系统自动注入，跨会话）\n\n"
+            "score > 0 表示偏爱，score < 0 表示排斥；confidence 越高越可靠。"
+            "选片时优先匹配当前场景（scene）的偏好，再回退 scene=global。"
+            "stale=true 的低置信旧偏好仅作极弱参考。"
+            "低置信度偏好不能压过照片客观质量或用户本轮明确要求。\n\n"
+            f"```json\n{json.dumps(profile, ensure_ascii=False, indent=2)}\n```"
+        )
+    else:
+        parts.append(
+            "## 当前用户审美画像\n\n"
+            "暂无可靠偏好。首次选片应以专业摄影标准为主，解释选择依据，"
+            "并通过用户后续反馈逐步学习，不要假装已经了解用户。"
+        )
     parts.extend(b.content for b in blocks)
     return "\n\n".join(parts)
 
@@ -77,6 +120,23 @@ async def build_tool_defs_for_session(
             all_names = [r.tool_name for r in all_rows]
         else:
             all_names = session_tools
+        # AI 摄影师的学习闭环属于核心能力，即使旧 session 固定过工具白名单，
+        # 也要自动获得画像与反馈工具，避免只能选片却无法从纠正中进化。
+        all_names = list(
+            dict.fromkeys(
+                all_names
+                + [
+                    "photography",
+                    "photography.profile",
+                    "photography.feedback",
+                    "photography.analyze",
+                    "photography.cluster",
+                    "photography.selection",
+                    "photography.profile_delete",
+                    "photography.profile_clear",
+                ]
+            )
+        )
 
         # 水合：把 session_tools 中的 group 名展开为其子工具
         # 否则展开 group 后子工具不在 all_names 中，filter 无法让它们出现
@@ -148,8 +208,17 @@ async def load_history(session_key: str) -> list[dict[str, Any]]:
                 parts: list[dict[str, Any]] = [
                     {"type": "text", "text": r.content or ""}
                 ]
+                image_index = 0
                 for a in atts:
                     if a.get("type") == "image":
+                        image_index += 1
+                        stable = a.get("id") or f"img_unknown{image_index}"
+                        label = f"{stable} · 本批 image-{image_index}"
+                        if a.get("name"):
+                            label += f" · {a['name']}"
+                        parts.append(
+                            {"type": "text", "text": f"\n[{label}]"}
+                        )
                         parts.append(
                             {"type": "image_url", "image_url": {"url": a["data"]}}
                         )

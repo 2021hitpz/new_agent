@@ -64,3 +64,69 @@ export const SessionSMAPI = {
 export const SMHealthAPI = {
   check: () => smClient.get<{ status: string; service: string }>('/health').then((r) => r.data),
 };
+
+// ==================== 审美画像 ====================
+
+export interface AestheticPreference {
+  id: number;
+  scene: string;
+  dimension: string;
+  value: string;
+  score: number;
+  confidence: number;
+  evidence_count: number;
+  evidence_weight: number;
+  last_reason: string | null;
+  updated_at: string | null;
+}
+
+export interface FeedbackEvent {
+  id: number;
+  session_key: string;
+  feedback_text: string;
+  selection_context: Record<string, unknown> | null;
+  signals: unknown[];
+  created_at: string | null;
+}
+
+export const AestheticAPI = {
+  list: (accountId: number, scene?: string) =>
+    smClient
+      .get<{ preferences: AestheticPreference[] }>(
+        `/accounts/${accountId}/aesthetic-preferences`,
+        { params: scene ? { scene } : undefined }
+      )
+      .then((r) => r.data.preferences),
+
+  patch: (
+    accountId: number,
+    prefId: number,
+    body: { score?: number; value?: string; scene?: string; last_reason?: string }
+  ) =>
+    smClient
+      .patch<{ preference: AestheticPreference }>(
+        `/accounts/${accountId}/aesthetic-preferences/${prefId}`,
+        body
+      )
+      .then((r) => r.data.preference),
+
+  remove: (accountId: number, prefId: number) =>
+    smClient
+      .delete<{ ok: boolean }>(`/accounts/${accountId}/aesthetic-preferences/${prefId}`)
+      .then((r) => r.data),
+
+  clear: (accountId: number) =>
+    smClient
+      .delete<{ ok: boolean; deleted: number }>(
+        `/accounts/${accountId}/aesthetic-preferences`
+      )
+      .then((r) => r.data),
+
+  listFeedback: (accountId: number, limit = 20) =>
+    smClient
+      .get<{ events: FeedbackEvent[] }>(
+        `/accounts/${accountId}/photography-feedback`,
+        { params: { limit } }
+      )
+      .then((r) => r.data.events),
+};

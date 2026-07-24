@@ -57,6 +57,20 @@ def create_app() -> FastAPI:
         "计划与反思工具：制定步骤计划、跟踪进度、反思调整",
         ["plan.create", "plan.update", "plan.reflect"],
     )
+    register_tool_group(
+        "photography",
+        "AI 摄影师工具：技术分析、相似聚类、审美画像读写与反馈学习",
+        [
+            "photography.profile",
+            "photography.feedback",
+            "photography.analyze",
+            "photography.cluster",
+            "photography.selection",
+            "photography.profile_delete",
+            "photography.profile_clear",
+        ],
+    )
+
     # 自动扫描 app.services.tools 包，注册所有 @tool 装饰的工具
     router = create_tool_router("core", "app.services.tools")
     app.include_router(router)

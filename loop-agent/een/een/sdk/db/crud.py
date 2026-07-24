@@ -18,9 +18,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .models import (
     AccountEnvVarRow,
     AccountRow,
+    AestheticPreferenceRow,
     BackgroundTaskRow,
     MessageRow,
     PendingMessageRow,
+    PhotographyFeedbackRow,
     SessionEnvVarRow,
     SessionRow,
     SessionToolExpansionRow,
@@ -101,6 +103,263 @@ async def list_account_sessions(
         )
     )
     return res.scalars().all()
+
+
+# ──────────────── Photography Preference Memory ────────────────
+
+_VALID_SCENES = frozenset(
+    {"portrait", "street", "landscape", "travel", "food", "other", "global"}
+)
+_STALE_DAYS = 90
+_STALE_CONFIDENCE = 0.3
+
+
+def normalize_scene(scene: str | None) -> str:
+    s = (scene or "global").strip().lower()
+    return s if s in _VALID_SCENES else "other"
+
+
+def preference_sort_key(row: AestheticPreferenceRow) -> tuple:
+    """读时轻量衰减：低置信且长期未更新的偏好排在后面。"""
+    stale = 0
+    if (
+        row.confidence < _STALE_CONFIDENCE
+        and row.updated_at
+        and datetime.now() - row.updated_at > timedelta(days=_STALE_DAYS)
+    ):
+        stale = 1
+    return (
+        stale,
+        -row.confidence,
+        -abs(row.score),
+        row.scene,
+        row.dimension,
+    )
+
+
+async def list_aesthetic_preferences(
+    db: AsyncSession,
+    account_id: int,
+    scene: str | None = None,
+) -> list[AestheticPreferenceRow]:
+    """按可信度和偏好强度返回账号的审美画像；可选按 scene 过滤。"""
+    stmt = select(AestheticPreferenceRow).where(
+        AestheticPreferenceRow.account_id == account_id
+    )
+    if scene is not None:
+        stmt = stmt.where(AestheticPreferenceRow.scene == normalize_scene(scene))
+    res = await db.execute(stmt)
+    rows = list(res.scalars().all())
+    rows.sort(key=preference_sort_key)
+    return rows
+
+
+async def get_aesthetic_preference(
+    db: AsyncSession, account_id: int, pref_id: int
+) -> AestheticPreferenceRow | None:
+    row = await db.get(AestheticPreferenceRow, pref_id)
+    if row is None or row.account_id != account_id:
+        return None
+    return row
+
+
+async def update_aesthetic_preference(
+    db: AsyncSession,
+    account_id: int,
+    pref_id: int,
+    *,
+    score: float | None = None,
+    value: str | None = None,
+    scene: str | None = None,
+    last_reason: str | None = None,
+) -> AestheticPreferenceRow | None:
+    row = await get_aesthetic_preference(db, account_id, pref_id)
+    if row is None:
+        return None
+    if score is not None:
+        row.score = max(-1.0, min(1.0, float(score)))
+        row.confidence = max(row.confidence, 0.8)
+        row.evidence_weight = max(row.evidence_weight, 3.2)
+        row.evidence_count = max(row.evidence_count, 1)
+    if value is not None:
+        row.value = str(value).strip().lower()[:128]
+    if scene is not None:
+        row.scene = normalize_scene(scene)
+    if last_reason is not None:
+        row.last_reason = last_reason[:1000]
+    row.updated_at = datetime.now()
+    await db.flush()
+    return row
+
+
+async def delete_aesthetic_preference(
+    db: AsyncSession, account_id: int, pref_id: int
+) -> bool:
+    row = await get_aesthetic_preference(db, account_id, pref_id)
+    if row is None:
+        return False
+    await db.delete(row)
+    await db.flush()
+    return True
+
+
+async def clear_aesthetic_preferences(db: AsyncSession, account_id: int) -> int:
+    res = await db.execute(
+        delete(AestheticPreferenceRow).where(
+            AestheticPreferenceRow.account_id == account_id
+        )
+    )
+    await db.flush()
+    return int(res.rowcount or 0)
+
+
+async def list_photography_feedback(
+    db: AsyncSession, account_id: int, limit: int = 20
+) -> Sequence[PhotographyFeedbackRow]:
+    res = await db.execute(
+        select(PhotographyFeedbackRow)
+        .where(PhotographyFeedbackRow.account_id == account_id)
+        .order_by(PhotographyFeedbackRow.created_at.desc())
+        .limit(limit)
+    )
+    return res.scalars().all()
+
+
+async def record_photography_event(
+    db: AsyncSession,
+    *,
+    account_id: int,
+    session_key: str,
+    feedback_text: str,
+    selection_context: dict[str, Any] | None = None,
+    signals: list[dict[str, Any]] | None = None,
+) -> PhotographyFeedbackRow:
+    """仅写入反馈事件，不聚合画像（用于选片快照等）。"""
+    event = PhotographyFeedbackRow(
+        account_id=account_id,
+        session_key=session_key,
+        feedback_text=feedback_text,
+        selection_context_json=(
+            json.dumps(selection_context, ensure_ascii=False)
+            if selection_context
+            else None
+        ),
+        signals_json=json.dumps(signals or [], ensure_ascii=False),
+    )
+    db.add(event)
+    await db.flush()
+    return event
+
+
+async def get_session_attachment_by_stable_id(
+    db: AsyncSession, session_key: str, stable_id: str
+) -> dict[str, Any] | None:
+    """在会话 user 消息附件中按稳定 ID 查找图片。"""
+    res = await db.execute(
+        select(MessageRow)
+        .where(
+            MessageRow.session_key == session_key,
+            MessageRow.role == "user",
+            MessageRow.attachments_json.isnot(None),
+        )
+        .order_by(MessageRow.seq.desc())
+    )
+    for msg in res.scalars().all():
+        try:
+            atts = json.loads(msg.attachments_json or "[]")
+        except json.JSONDecodeError:
+            continue
+        for a in atts:
+            if a.get("type") == "image" and a.get("id") == stable_id and a.get("data"):
+                return a
+    return None
+
+
+async def record_photography_feedback(
+    db: AsyncSession,
+    *,
+    account_id: int,
+    session_key: str,
+    feedback_text: str,
+    signals: list[dict[str, Any]],
+    selection_context: dict[str, Any] | None = None,
+) -> tuple[PhotographyFeedbackRow, list[AestheticPreferenceRow]]:
+    """保存反馈事件，并以证据权重聚合画像。
+
+    signal 字段：dimension、value、sentiment(-1..1)、confidence(0..1)、
+    source(explicit/inferred/correction)、reason、可选 scene。
+    correction 会重置对应偏好项，避免旧证据压住用户最新的明确纠正。
+    """
+    context_scene = normalize_scene(
+        (selection_context or {}).get("scene") if selection_context else None
+    )
+    event = PhotographyFeedbackRow(
+        account_id=account_id,
+        session_key=session_key,
+        feedback_text=feedback_text,
+        selection_context_json=(
+            json.dumps(selection_context, ensure_ascii=False)
+            if selection_context
+            else None
+        ),
+        signals_json=json.dumps(signals, ensure_ascii=False),
+    )
+    db.add(event)
+    updated: list[AestheticPreferenceRow] = []
+    source_weights = {"inferred": 0.5, "explicit": 2.0, "correction": 4.0}
+
+    for signal in signals:
+        dimension = str(signal["dimension"]).strip().lower()[:64]
+        value = str(signal["value"]).strip().lower()[:128]
+        if not dimension or not value:
+            continue
+        scene = normalize_scene(signal.get("scene") or context_scene)
+        sentiment = max(-1.0, min(1.0, float(signal["sentiment"])))
+        confidence = max(0.0, min(1.0, float(signal["confidence"])))
+        source = str(signal.get("source", "inferred")).lower()
+        weight = confidence * source_weights.get(source, 0.5)
+
+        res = await db.execute(
+            select(AestheticPreferenceRow).where(
+                AestheticPreferenceRow.account_id == account_id,
+                AestheticPreferenceRow.scene == scene,
+                AestheticPreferenceRow.dimension == dimension,
+                AestheticPreferenceRow.value == value,
+            )
+        )
+        row = res.scalar_one_or_none()
+        if row is None:
+            row = AestheticPreferenceRow(
+                account_id=account_id,
+                scene=scene,
+                dimension=dimension,
+                value=value,
+                score=0.0,
+                confidence=0.0,
+                evidence_weight=0.0,
+                evidence_count=0,
+            )
+            db.add(row)
+
+        if source == "correction":
+            row.score = sentiment
+            row.evidence_weight = weight
+            row.evidence_count = 1
+        else:
+            total_weight = row.evidence_weight + weight
+            if total_weight > 0:
+                row.score = (
+                    row.score * row.evidence_weight + sentiment * weight
+                ) / total_weight
+            row.evidence_weight = total_weight
+            row.evidence_count += 1
+        row.confidence = min(1.0, row.evidence_weight / 4.0)
+        row.last_reason = str(signal.get("reason", feedback_text))[:1000]
+        row.updated_at = datetime.now()
+        updated.append(row)
+
+    await db.flush()
+    return event, updated
 
 
 # ──────────────── Session ────────────────

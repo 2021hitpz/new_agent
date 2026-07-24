@@ -25,6 +25,8 @@ interface MessageStreamProps {
   lastError: string | null;
   currentRound: CurrentRoundStats;
   cumulative: CumulativeStats;
+  onCompare?: (ids: [string, string]) => void;
+  compareDisabled?: boolean;
 }
 
 export default function MessageStream({
@@ -39,6 +41,8 @@ export default function MessageStream({
   lastError,
   currentRound,
   cumulative,
+  onCompare,
+  compareDisabled,
 }: MessageStreamProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -83,7 +87,13 @@ export default function MessageStream({
         ) : (
           <>
             {messages.map((msg) => (
-              <MessageItem key={msg.seq} message={msg} toolResults={toolResults} />
+              <MessageItem
+                key={msg.seq}
+                message={msg}
+                toolResults={toolResults}
+                onCompare={onCompare}
+                compareDisabled={compareDisabled}
+              />
             ))}
 
             {/* 流式思考过程 */}

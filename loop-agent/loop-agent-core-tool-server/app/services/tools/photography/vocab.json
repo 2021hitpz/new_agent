@@ -1,0 +1,51 @@
+{
+  "dimensions": {
+    "lighting": {
+      "canonical": ["soft_light", "hard_light", "backlight", "natural_light", "rim_light"],
+      "aliases": {
+        "soft": "soft_light",
+        "soft_natural_light": "soft_light",
+        "natural_soft_light": "soft_light",
+        "harsh_light": "hard_light",
+        "hard": "hard_light"
+      }
+    },
+    "color": {
+      "canonical": ["high_saturation", "low_saturation", "warm_tone", "cool_tone", "muted_color"],
+      "aliases": {
+        "saturated": "high_saturation",
+        "desaturated": "low_saturation",
+        "warm": "warm_tone",
+        "cool": "cool_tone"
+      }
+    },
+    "composition": {
+      "canonical": ["centered", "rule_of_thirds", "negative_space", "tight_crop", "wide_frame"],
+      "aliases": {
+        "thirds": "rule_of_thirds",
+        "close_crop": "tight_crop"
+      }
+    },
+    "emotion": {
+      "canonical": ["candid", "posed", "dramatic", "calm", "joyful"],
+      "aliases": {
+        "natural_expression": "candid"
+      }
+    },
+    "depth_of_field": {
+      "canonical": ["shallow_dof", "deep_dof"],
+      "aliases": {
+        "bokeh": "shallow_dof",
+        "shallow": "shallow_dof",
+        "deep_focus": "deep_dof"
+      }
+    },
+    "tone": {
+      "canonical": ["high_contrast", "low_contrast", "soft_contrast", "filmic"],
+      "aliases": {
+        "contrasty": "high_contrast",
+        "flat": "low_contrast"
+      }
+    }
+  }
+}

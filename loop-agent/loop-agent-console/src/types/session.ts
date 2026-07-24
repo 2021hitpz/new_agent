@@ -75,6 +75,8 @@ export interface ToolCall {
 // 图片附件（base64 data URI 直传）
 export interface ImageAttachment {
   type: 'image';
+  id?: string;
+  name?: string;
   data: string; // data URI: "data:image/png;base64,..."
   mime_type: string | null;
 }
